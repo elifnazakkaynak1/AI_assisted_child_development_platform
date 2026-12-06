@@ -49,6 +49,15 @@ flowchart LR
 | **M7** | Weekly statistics | FR-M7-01, FR-M7-02, FR-M7-03|
 | **M8** | Role-based AI summary | FR-M8-01, FR-M8-02, FR-M8-03, FR-M8-04, FR-M8-05, FR-M8-06, FR-M8-07, FR-M8-08|
 
+### M7 — Weekly Statistics Calculation Rules
+
+- A week starts on Monday and ends on Sunday.
+- Tasks are included in a week based on their due_date.
+- Completion rate = completed tasks / total tasks * 100.
+- The same calculation applies to each development area.
+- If no tasks exist for the selected week, the completion rate is 0%.
+- Only the Parent role can access weekly statistics.
+
 ---
 
 ## 3. Data Model
