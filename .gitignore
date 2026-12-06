@@ -12,3 +12,7 @@ coverage/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# Uploaded documents
+backend/uploads/*
+!backend/uploads/.gitkeep
