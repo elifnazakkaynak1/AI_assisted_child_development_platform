@@ -3,10 +3,12 @@
 const db = require('./db');
 const bcrypt = require('bcryptjs'); 
 
+db.exec('DROP TABLE IF EXISTS documents');
 db.exec('DROP TABLE IF EXISTS tasks');
 db.exec('DROP TABLE IF EXISTS events');
 db.exec('DROP TABLE IF EXISTS relations');         //veritabanı temizle
 db.exec('DROP TABLE IF EXISTS users');
+
   
 
 // Veritabanı tablolarını oluştur
@@ -63,6 +65,21 @@ db.exec(`
 
     FOREIGN KEY (child_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (assigned_by) REFERENCES users(id)
+  );
+
+
+  CREATE TABLE documents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    child_id INTEGER NOT NULL,
+    uploaded_by INTEGER NOT NULL,
+    original_name TEXT NOT NULL,
+    stored_name TEXT NOT NULL UNIQUE,
+    mime_type TEXT NOT NULL,
+    file_size INTEGER NOT NULL,
+    uploaded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (child_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (uploaded_by) REFERENCES users(id)
   );
 
 `);
