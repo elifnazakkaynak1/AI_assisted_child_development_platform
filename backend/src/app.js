@@ -573,4 +573,156 @@ app.get('/api/specialists',
 
 
 
+/**
+ * G3-87 — M7 Weekly Statistics API
+ * FR-M7-01..03
+ * Yalnızca ebeveyn, bağlı çocuğun haftalık görev
+ * tamamlama istatistiklerini görüntüleyebilir.
+ */
+app.get(
+  '/api/analytics/:childId',
+  authenticateToken,
+  authorizeRoles('parent'),
+  requireChildAccess,
+  (req, res) => {
+    const childId = Number(req.params.childId);
+    const week = req.query.week;
+
+    // Çocuk ID'sini kontrol et
+    if (!Number.isSafeInteger(childId) || childId <= 0) {
+      return res.status(400).json({
+        error: 'Invalid child ID.'
+      });
+    }
+
+    // Hafta parametresi YYYY-MM-DD biçiminde olmalı
+    if (
+      typeof week !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(week)
+    ) {
+      return res.status(400).json({
+        error: 'Valid week parameter is required (YYYY-MM-DD).'
+      });
+    }
+
+    const [year, month, day] = week.split('-').map(Number);
+    const selectedDate = new Date(
+      Date.UTC(year, month - 1, day)
+    );
+
+    // Gerçek bir takvim tarihi olup olmadığını kontrol et
+    if (
+      selectedDate.getUTCFullYear() !== year ||
+      selectedDate.getUTCMonth() !== month - 1 ||
+      selectedDate.getUTCDate() !== day
+    ) {
+      return res.status(400).json({
+        error: 'Invalid week date.'
+      });
+    }
+
+    // Seçilen tarihin Pazartesi-Pazar haftasını hesapla
+    const daysSinceMonday =
+      (selectedDate.getUTCDay() + 6) % 7;
+
+    const startDate = new Date(selectedDate);
+    startDate.setUTCDate(
+      startDate.getUTCDate() - daysSinceMonday
+    );
+
+    const endDate = new Date(startDate);
+    endDate.setUTCDate(endDate.getUTCDate() + 6);
+
+    const weekStart = startDate.toISOString().slice(0, 10);
+    const weekEnd = endDate.toISOString().slice(0, 10);
+
+    try {
+      // SDD kararı: görevler due_date alanına göre haftaya dahil edilir.
+      const tasks = db.prepare(`
+        SELECT area, status
+        FROM tasks
+        WHERE child_id = ?
+          AND due_date >= ?
+          AND due_date <= ?
+      `).all(childId, weekStart, weekEnd);
+
+      // M4'te kullanılan gelişim alanları
+      const areas = [
+        'academic',
+        'language',
+        'motor',
+        'social-emotional',
+        'self-care'
+      ];
+
+      const byArea = {};
+
+      for (const area of areas) {
+        byArea[area] = {
+          total: 0,
+          completed: 0,
+          completionRate: 0
+        };
+      }
+
+      let completedTasks = 0;
+
+      // Genel ve alan bazlı görev sayılarını hesapla
+      for (const task of tasks) {
+        const completed = task.status === 'completed';
+
+        if (completed) {
+          completedTasks++;
+        }
+
+        const stats = byArea[task.area];
+
+        if (stats) {
+          stats.total++;
+
+          if (completed) {
+            stats.completed++;
+          }
+        }
+      }
+
+      // Sıfıra bölmeyi önleyerek yüzdelik oranları hesapla
+      const calculateRate = (completed, total) =>
+        total === 0
+          ? 0
+          : Math.round((completed / total) * 10000) / 100;
+
+      for (const area of areas) {
+        const stats = byArea[area];
+
+        stats.completionRate = calculateRate(
+          stats.completed,
+          stats.total
+        );
+      }
+
+      return res.status(200).json({
+        childId,
+        weekStart,
+        weekEnd,
+        totalTasks: tasks.length,
+        completedTasks,
+        completionRate: calculateRate(
+          completedTasks,
+          tasks.length
+        ),
+        byArea
+      });
+    } catch (error) {
+      console.error('Weekly statistics failed:', error);
+
+      return res.status(500).json({
+        error: 'Could not retrieve weekly statistics.'
+      });
+    }
+  }
+);
+
+
+
 module.exports = app; // app nesnesini dışarıya açıyoruz, daha sonra server.js kullanacak.
