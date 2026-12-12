@@ -507,6 +507,77 @@ app.post(
   }
 );
 
+
+app.post(
+  '/api/children/:childId/observations',
+  authenticateToken,
+  authorizeRoles('specialist'),
+  requireChildAccess,
+  (req, res) => {
+    const childId = Number(req.params.childId);
+    const body = req.body ?? {};
+
+    const rawDate = body.date ?? body.observation_date ?? body.observationDate;
+    const rawContent = body.content ?? body.text;
+
+    if (
+      !isValidDate(rawDate) ||
+      typeof rawContent !== 'string' ||
+      rawContent.trim() === ''
+    ) {
+      return res.status(400).json({
+        error: 'Date (YYYY-MM-DD) and observation text are required.'
+      });
+    }
+
+    const child = db.prepare(
+      'SELECT id FROM users WHERE id = ? AND role = ?'
+    ).get(childId, 'child');
+
+    if (!child) {
+      return res.status(404).json({
+        error: 'Child not found.'
+      });
+    }
+
+    const result = db.prepare(`
+      INSERT INTO observations (
+        child_id,
+        specialist_id,
+        observation_date,
+        content,
+        is_edited
+      )
+      VALUES (?, ?, ?, ?, 0)
+    `).run(
+      childId,
+      req.user.id,
+      rawDate,
+      rawContent.trim()
+    );
+
+    const observation = db.prepare(`
+      SELECT
+        o.id,
+        o.child_id,
+        o.specialist_id,
+        u.name AS specialist_name,
+        u.type AS specialist_type,
+        o.observation_date,
+        o.content,
+        o.is_edited,
+        o.created_at,
+        o.updated_at
+      FROM observations o
+      JOIN users u ON u.id = o.specialist_id
+      WHERE o.id = ?
+    `).get(result.lastInsertRowid);
+
+    return res.status(201).json(observation);
+  }
+);
+
+
 app.get('/api/children',
   authenticateToken,
   authorizeRoles('parent', 'specialist'),
