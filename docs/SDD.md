@@ -141,9 +141,9 @@ erDiagram
 | POST | /api/schedule/:childId | Add a new event to the child's weekly schedule | M3 |
 | GET | /api/tasks/:childId | Get assigned tasks (Parent/Specialist) or own tasks (Child) | M4 |
 |POST | /api/tasks/:childId | Assign a new task or update completion status | M4 |
-| GET | /api/observations/:childId | Fetch dated observation entries for a child | M5 |
-| POST | /api/observations/:childId | Add a new observation entry or update an edited entry | M5 |
-| PUT | /api/observations/:id | Edit an observation (sets is_edited=1) | M5 |
+| GET | /api/children/:childId/observations | Fetch dated observation entries for a child (parent and linked specialist only) | M5 |
+| POST | /api/children/:childId/observations | Add a new observation entry or update an edited entry (linked specialist only) | M5 |
+| PUT | /api/observations/:id | Edit an observation (sets is_edited=1) (linked specialist only) | M5 |
 | GET | /api/documents/:childId | List, upload (POST), or download documents | M6 |
 | GET | /api/analytics/:childId | Fetch weekly completion stats and role-based AI summaries | M7 |
 | GET | /api/analytics/:childId | Fetch weekly completion stats and role-based AI summaries | M8 |
@@ -258,5 +258,6 @@ erDiagram
 | Date | Change | By |
 |---|---|---|
 | 2026-11-01 | First version | akinakca |
+| 2026-12-12 | Updated M5 observation endpoints and clarified observation read and edit access rules | akinakca |
 
 
