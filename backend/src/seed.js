@@ -8,7 +8,7 @@ db.exec('DROP TABLE IF EXISTS tasks');
 db.exec('DROP TABLE IF EXISTS events');
 db.exec('DROP TABLE IF EXISTS relations');         //veritabanı temizle
 db.exec('DROP TABLE IF EXISTS users');
-
+db.exec('DROP TABLE IF EXISTS observations');
   
 
 // Veritabanı tablolarını oluştur
@@ -80,6 +80,19 @@ db.exec(`
 
     FOREIGN KEY (child_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (uploaded_by) REFERENCES users(id)
+  );
+
+  CREATE TABLE observations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    child_id INTEGER NOT NULL,
+    specialist_id INTEGER NOT NULL,
+    observation_date TEXT NOT NULL,
+    content TEXT NOT NULL,
+    is_edited INTEGER NOT NULL DEFAULT 0 CHECK (is_edited IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (child_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (specialist_id) REFERENCES users(id)
   );
 
 `);
@@ -242,6 +255,44 @@ function seedUsers() {
       }
   ];
 
+  const observations = [
+    {
+      childEmail: 'child@example.com',
+      specialistEmail: 'teacher@example.com',
+      observationDate: '2026-11-10',
+      content: 'Okuma etkinliği sırasında dikkat süresi arttı ve yönergeleri tek seferde takip etti.',
+      isEdited: 0,
+      createdAt: '2026-11-10 14:30:00',
+      updatedAt: '2026-11-10 14:30:00'
+    },
+    {
+      childEmail: 'child@example.com',
+      specialistEmail: 'psychologist@example.com',
+      observationDate: '2026-11-12',
+      content: 'Grup oyunlarında sıra bekleme konusunda daha sakin davrandı; nefes egzersizini kendiliğinden uyguladı.',
+      isEdited: 1,
+      createdAt: '2026-11-12 11:00:00',
+      updatedAt: '2026-11-12 16:15:00'
+    },
+    {
+      childEmail: 'child@example.com',
+      specialistEmail: 'teacher@example.com',
+      observationDate: '2026-11-14',
+      content: 'Hikâye özetleme çalışmasında olay sırasını doğru kurdu ancak yazma hızında desteğe ihtiyaç duydu.',
+      isEdited: 0,
+      createdAt: '2026-11-14 15:10:00',
+      updatedAt: '2026-11-14 15:10:00'
+    },
+    {
+      childEmail: 'child2@example.com',
+      specialistEmail: 'teacher@example.com',
+      observationDate: '2026-11-11',
+      content: 'Toplama işlemlerinde somut nesne kullanmadan zihinden doğru sonuçlara ulaştı.',
+      isEdited: 0,
+      createdAt: '2026-11-11 13:20:00',
+      updatedAt: '2026-11-11 13:20:00'
+    }
+  ];
 
 
 
@@ -296,6 +347,39 @@ function seedUsers() {
     }
   });
 
+  const insertObservation = db.prepare(`
+    INSERT INTO observations (
+      child_id,
+      specialist_id,
+      observation_date,
+      content,
+      is_edited,
+      created_at,
+      updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const seedObservationsTransaction = db.transaction((observationList) => {
+    for (const obs of observationList) {
+      const child = getUserId.get(obs.childEmail);
+      const specialist = getUserId.get(obs.specialistEmail);
+
+      if (!child || !specialist) {
+        throw new Error('Child or specialist not found for observation.');
+      }
+
+      insertObservation.run(
+        child.id,
+        specialist.id,
+        obs.observationDate,
+        obs.content,
+        obs.isEdited,
+        obs.createdAt,
+        obs.updatedAt
+      );
+    }
+  });
 
   // Görevleri tasks tablosuna eklemek için SQL sorgusu
   const insertTask = db.prepare(`
@@ -339,18 +423,22 @@ function seedUsers() {
   });
 
 
+  
+
 
   // Transaction'ı çalıştır
   seedTransaction(users);
   seedRelationsTransaction(relations);
   seedEventsTransaction(events);
   seedTasksTransaction(tasks);
+  seedObservationsTransaction(observations);
 
   console.log('Synthetic users successfully seeded! (All passwords: "test")');
   console.log(db.prepare('SELECT id, name, email, role, type FROM users').all());
   console.log(db.prepare('SELECT * FROM relations').all());
   console.log(db.prepare('SELECT * FROM events').all());
   console.log(db.prepare('SELECT * FROM tasks').all());
+  console.log(db.prepare('SELECT * FROM observations').all());
 }
 
 try {
