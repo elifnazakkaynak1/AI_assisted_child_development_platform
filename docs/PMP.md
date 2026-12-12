@@ -43,10 +43,10 @@
 | M2 | Elifnaz AKKAYNAK| 7| 2|
 | M3 | Livaze Yağmur TEKİNARSLAN| 6| 2|
 | M4 | Livaze Yağmur TEKİNARSLAN| 7| 2|
-| M5 | Unassigned| 6| 3|
-| M6 | Unassigned| 6| 3|
-| M7 | Unassigned| 4| 3|
-| M8 | Unassigned| 8| 3|
+| M5 | Akın AKCA| 6| 3|
+| M6 | Livaze Yağmur TEKİNARSLAN| 6| 3|
+| M7 | Livaze Yağmur TEKİNARSLAN| 4| 3|
+| M8 | Elifnaz AKKAYNAK| 8| 3|
 
 Note: Bonus tasks are not included in number of tasks.
 
@@ -56,8 +56,8 @@ Note: Bonus tasks are not included in number of tasks.
 |---|---|---|---|
 | Sprint 1 | 4, 5, 6| Incremental development on Github, tracked in Jira, SRS, SDD, PMP-1 and PMP-2| Walking skeleton (v0.0), Week 6 |
 | Sprint 2 | 7, 8| Development of M1-M4, PMP-3, PMP-4, first end-to-end test with CI| Release v0.1, mid-term |
-| Sprint 3 | 9, 10| Development of M5-M8, PMP-5, end-to-end test for 3 critical flows, final versions of SRS and SDD| Release v0.2, Week 10 |
-| Sprint 4 | 11, 12| End-to-end test for each of M1-M8| Release v1.0, final |
+| Sprint 3 | 9, 10| Development of M5-M8, PMP-4|
+| Sprint 4 | 11, 12| End-to-end test for each of M1-M8 and 3 critical flows| Final versions of SRS and SDD| Release v0.2 and v1.0, final |
 
 ---
 
@@ -95,12 +95,26 @@ All 28 tasks of the v0.1 scope (M1–M4) planned for Sprint 2 were completed and
 
 **Jira board screenshot:**  
 
+![Jira board at the end of Sprint 3](img/sprint3-board.png)
+
 | Epic | Planned for this point | Status (Done / In progress / Not started) |
 |---|---|---|
-| | | |
-| | | |
+| PMP-1 | Project, Jira setup, team and roles | Done |
+| PMP-2 | Work packages and sprint plan | Done |
+| PMP-3 | Progress review: mid-term (v0.1) | Done |
+| M1–M4 | Release v0.1 (login and roles, linking specialists, weekly schedule, tasks) | Done (28/28 tasks), v0.1 tagged on main |
+| M5 | Specialist entries | In progress (0/6 tasks) |
+| M6 | Documents | In progress (1/6 tasks) |
+| M7 | Weekly statistics | [Done / In progress / Not started] (1/4 tasks) |
+| M8 | Role-based AI summary | In progress (2/8 tasks). Real AI provider integration (Gemini) and role prompts with safety rules are implemented and in review (G3-90, G3-91); weekly summary API, summary page and summary feedback remain |
 
 **Changes to the plan (if any):**
+
+- **Schedule:** M5–M8 development was not finished in this sprint. The remaining work moves to a new sprint (7–20 December). Plan for that sprint: M5–M8 completed and release v0.2 tagged by 13 December, with PMP-5; SRS and SDD updated and release v1.0 tagged by 20 December, with PMP-6. The sprint plan in PMP-2 has been updated accordingly.
+- **Owners:** Owners for M5–M8 were assigned at the end of this sprint: M5 Akın, M6 and M7 Livaze Yağmur, M8 Elifnaz.
+- **AI provider:** The Gemini API was chosen as the AI provider because GitHub Models is no longer available. Access stays in a single backend module with a mandatory mock mode, so tests and CI never call the real service.
+- **Testing:** End-to-end test tasks were added to Jira: one for each of the three critical flows (specialist linking and access control; schedule and task completion; specialist observation and AI summary) and one each for M6 and M7. M1 already has an end-to-end test, and the flows cover M2, M3, M4, M5 and M8.
+- **Follow-ups:** Design document update (relations table, `childId` in request body/query), and removing the duplicated table definitions between `db.js` and `seed.js`.
 
 ---
 
