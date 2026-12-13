@@ -8,6 +8,7 @@ import AddEventForm from '../features/schedule/AddEventForm';
 import ParentSpecialistTaskList from '../features/tasks/ParentSpecialistTaskList';
 import AssignTaskForm from '../features/tasks/AssignTaskForm';
 import ObservationsSection from '../features/observations/ObservationsSection';
+import WeeklyStatistics from '../features/statistics/WeeklyStatistics';
 
 
 export default function ParentDashboardPage() {
@@ -189,6 +190,14 @@ useEffect(() => {
               key={`${selectedChildId}-${taskVersion}`}
               childId={selectedChildId}
               token={token}
+            />
+
+            <WeeklyStatistics
+
+            key={selectedChildId}
+            childId={selectedChildId}
+            token={token}
+            refreshKey={taskVersion}
             />
 
             <ObservationsSection
