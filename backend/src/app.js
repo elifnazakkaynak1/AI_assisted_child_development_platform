@@ -582,6 +582,127 @@ app.post(
 );
 
 
+app.get(
+  '/api/children/:childId/observations',
+  authenticateToken,
+  authorizeRoles('parent', 'specialist'),
+  requireChildAccess,
+  (req, res) => {
+    const childId = Number(req.params.childId);
+
+    const observations = db.prepare(`
+      SELECT
+        o.id,
+        o.child_id,
+        o.specialist_id,
+        u.name AS specialist_name,
+        u.type AS specialist_type,
+        o.observation_date,
+        o.content,
+        o.is_edited,
+        o.created_at,
+        o.updated_at
+      FROM observations o
+      JOIN users u ON u.id = o.specialist_id
+      WHERE o.child_id = ?
+      ORDER BY o.observation_date DESC, o.created_at DESC, o.id DESC
+    `).all(childId);
+
+    return res.status(200).json(observations);
+  }
+);
+
+app.put(
+  '/api/observations/:id',
+  authenticateToken,
+  authorizeRoles('specialist'),
+  (req, res, next) => {
+    const observationId = Number(req.params.id);
+
+    if (!Number.isInteger(observationId) || observationId < 1) {
+      return res.status(400).json({
+        error: 'Invalid observation ID.'
+      });
+    }
+
+    const existing = db.prepare(
+      'SELECT * FROM observations WHERE id = ?'
+    ).get(observationId);
+
+    if (!existing) {
+      return res.status(404).json({
+        error: 'Observation not found.'
+      });
+    }
+
+    req.observation = existing;
+    req.params.childId = String(existing.child_id);
+    return next();
+  },
+  requireChildAccess,
+  (req, res) => {
+    const existing = req.observation;
+
+    if (existing.specialist_id !== req.user.id) {
+      return res.status(403).json({
+        error: 'Only the authoring specialist can edit this observation.'
+      });
+    }
+
+    const body = req.body ?? {};
+    const rawContent = body.content ?? body.text;
+    const rawDate = body.date ?? body.observation_date ?? body.observationDate;
+
+    if (typeof rawContent !== 'string' || rawContent.trim() === '') {
+      return res.status(400).json({
+        error: 'Observation text is required.'
+      });
+    }
+
+    if (rawDate !== undefined && !isValidDate(rawDate)) {
+      return res.status(400).json({
+        error: 'Invalid date format. Use YYYY-MM-DD.'
+      });
+    }
+
+    const nextDate = rawDate ?? existing.observation_date;
+
+    db.prepare(`
+      UPDATE observations
+      SET
+        observation_date = ?,
+        content = ?,
+        is_edited = 1,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(
+      nextDate,
+      rawContent.trim(),
+      existing.id
+    );
+
+    const updated = db.prepare(`
+      SELECT
+        o.id,
+        o.child_id,
+        o.specialist_id,
+        u.name AS specialist_name,
+        u.type AS specialist_type,
+        o.observation_date,
+        o.content,
+        o.is_edited,
+        o.created_at,
+        o.updated_at
+      FROM observations o
+      JOIN users u ON u.id = o.specialist_id
+      WHERE o.id = ?
+    `).get(existing.id);
+
+    return res.status(200).json(updated);
+  }
+);
+
+
 app.get('/api/children',
   authenticateToken,
   authorizeRoles('parent', 'specialist'),
