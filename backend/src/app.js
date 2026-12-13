@@ -10,6 +10,10 @@ const {generateSummary} = require('./ai'); //ai.js modülünü import ediyoruz.
 const db = require('./db'); //db.js modülünü import ediyoruz.
 const { authenticateToken, authorizeRoles } = require('./middleware/auth');
 const { requireChildAccess } = require('./middleware/childAccess'); // Çocuğa erişim yetkisini kontrol eden M2 middleware'i
+const multer = require('multer');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 
 const app = express(); //app adında bir uygulama nesnesi oluşturuyoruz.
 app.use(express.json()); //json formatında gelen verileri okuyabilmek için express.json() middleware'ini kullanıyoruz.
@@ -789,6 +793,161 @@ app.get(
 
       return res.status(500).json({
         error: 'Could not retrieve weekly statistics.'
+      });
+    }
+  }
+);
+
+
+
+const MAX_DOCUMENT_SIZE = 5 * 1024 * 1024; // 5 MB
+
+const documentUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_DOCUMENT_SIZE,
+    files: 1,
+    fields: 5
+  }
+});
+
+// Dosyanın gerçek içeriğine göre türünü belirle
+function detectDocumentType(buffer) {
+  if (buffer.subarray(0, 5).toString('ascii') === '%PDF-') {
+    return { mime: 'application/pdf', ext: '.pdf' };
+  }
+
+  if (
+    buffer.subarray(0, 8).equals(
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+    )
+  ) {
+    return { mime: 'image/png', ext: '.png' };
+  }
+
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xff &&
+    buffer[1] === 0xd8 &&
+    buffer[2] === 0xff
+  ) {
+    return { mime: 'image/jpeg', ext: '.jpg' };
+  }
+
+  const gifHeader = buffer.subarray(0, 6).toString('ascii');
+
+  if (gifHeader === 'GIF87a' || gifHeader === 'GIF89a') {
+    return { mime: 'image/gif', ext: '.gif' };
+  }
+
+  if (
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { mime: 'image/webp', ext: '.webp' };
+  }
+
+  return null;
+}
+
+app.post(
+  '/api/documents/:childId',
+  authenticateToken,
+  authorizeRoles('parent', 'specialist'),
+  requireChildAccess,
+
+  // Multipart dosyayı al; boyut ve format hatalarını 400 döndür
+  (req, res, next) => {
+    documentUpload.single('file')(req, res, (error) => {
+      if (error) {
+        return res.status(400).json({
+          error: error.code === 'LIMIT_FILE_SIZE'
+            ? 'File exceeds the 5 MB limit.'
+            : 'Invalid file upload.'
+        });
+      }
+
+      next();
+    });
+  },
+
+  async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({
+        error: 'A document file is required.'
+      });
+    }
+
+    const detectedType = detectDocumentType(req.file.buffer);
+
+    // Hem bildirilen MIME türü hem de dosya içeriği uygun olmalı
+    if (
+      !detectedType ||
+      req.file.mimetype !== detectedType.mime
+    ) {
+      return res.status(400).json({
+        error: 'Only valid PDF, JPEG, PNG, GIF or WebP files are allowed.'
+      });
+    }
+
+    const childId = Number(req.params.childId);
+    const uploadDir = path.join(__dirname, '..', 'uploads');
+
+    // Kullanıcının verdiği dosya adını sunucu yolu olarak kullanma
+    const originalName = req.file.originalname
+      .replace(/\\/g, '/')
+      .split('/')
+      .pop()
+      .slice(0, 255);
+
+    const storedName = crypto.randomUUID() + detectedType.ext;
+    const storedPath = path.join(uploadDir, storedName);
+
+    try {
+      await fs.promises.mkdir(uploadDir, { recursive: true });
+
+      await fs.promises.writeFile(
+        storedPath,
+        req.file.buffer,
+        { flag: 'wx' }
+      );
+
+      const result = db.prepare(`
+        INSERT INTO documents (
+          child_id,
+          uploaded_by,
+          original_name,
+          stored_name,
+          mime_type,
+          file_size
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(
+        childId,
+        req.user.id,
+        originalName,
+        storedName,
+        detectedType.mime,
+        req.file.size
+      );
+
+      return res.status(201).json({
+        id: Number(result.lastInsertRowid),
+        childId,
+        uploadedBy: req.user.id,
+        originalName,
+        mimeType: detectedType.mime,
+        fileSize: req.file.size
+      });
+
+    } catch (error) {
+      // Kayıt başarısızsa diskte kalan dosyayı temizle
+      await fs.promises.unlink(storedPath).catch(() => {});
+
+      console.error('Document upload failed:', error);
+
+      return res.status(500).json({
+        error: 'Could not upload document.'
       });
     }
   }
