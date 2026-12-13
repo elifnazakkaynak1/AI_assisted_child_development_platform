@@ -151,6 +151,13 @@ useEffect(() => {
                 </option>
               ))}
             </select>
+
+            <Link
+              to={`/children/${selectedChildId}/ai-summary`}
+              style={{ display: 'inline-block', marginTop: '12px', color: '#115e59', fontWeight: 600 }}
+            >
+              Haftalık AI özetini aç →
+            </Link>
           </div>
 
           <ScheduleScreen

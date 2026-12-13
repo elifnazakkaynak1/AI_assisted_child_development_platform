@@ -6,6 +6,7 @@ import SpecialistChildrenPage from './pages/SpecialistChildrenPage';
 import ChildTasksPage from './pages/ChildTasksPage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
 import LinkedSpecialistsPage from './pages/LinkedSpecialistsPage';
+import AiSummaryPage from './pages/AiSummaryPage';
 
 function getHomePathByRole(role) {
   if (role === 'parent') return '/parent/dashboard';
@@ -102,6 +103,15 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['child']}>
                 <ChildTasksPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/children/:childId/ai-summary"
+            element={
+              <ProtectedRoute allowedRoles={['parent', 'specialist']}>
+               <AiSummaryPage />
               </ProtectedRoute>
             }
           />
