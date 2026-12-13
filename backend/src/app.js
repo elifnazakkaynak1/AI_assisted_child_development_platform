@@ -1222,5 +1222,114 @@ app.post(
 );
 
 
+// Çocuğa ait belgeleri listele
+app.get(
+  '/api/documents/:childId',
+  authenticateToken,
+  authorizeRoles('parent', 'specialist'),
+  requireChildAccess,
+  (req, res) => {
+    try {
+      const childId = Number(req.params.childId);
+
+      const documents = db.prepare(`
+        SELECT
+          id,
+          child_id AS childId,
+          uploaded_by AS uploadedBy,
+          original_name AS originalName,
+          mime_type AS mimeType,
+          file_size AS fileSize,
+          uploaded_at AS uploadedAt
+        FROM documents
+        WHERE child_id = ?
+        ORDER BY uploaded_at DESC, id DESC
+      `).all(childId);
+
+      return res.status(200).json(documents);
+    } catch (error) {
+      console.error('Document listing failed:', error);
+      return res.status(500).json({
+        error: 'Could not retrieve documents.'
+      });
+    }
+  }
+);
+
+// Belgeyi güvenli şekilde indir
+app.get(
+  '/api/documents/:childId/:documentId/download',
+  authenticateToken,
+  authorizeRoles('parent', 'specialist'),
+  requireChildAccess,
+  (req, res) => {
+    const childId = Number(req.params.childId);
+    const documentId = Number(req.params.documentId);
+
+    if (!Number.isSafeInteger(documentId) || documentId <= 0) {
+      return res.status(400).json({
+        error: 'Invalid document ID.'
+      });
+    }
+
+    try {
+      const document = db.prepare(`
+        SELECT original_name, stored_name
+        FROM documents
+        WHERE id = ? AND child_id = ?
+      `).get(documentId, childId);
+
+      if (!document) {
+        return res.status(404).json({
+          error: 'Document not found.'
+        });
+      }
+
+      // Veritabanındaki dosya adı klasör dışına çıkamamalı
+      if (
+        path.basename(document.stored_name) !== document.stored_name ||
+        document.stored_name === '.' ||
+        document.stored_name === '..'
+      ) {
+        return res.status(500).json({
+          error: 'Invalid stored file.'
+        });
+      }
+
+      const filePath = path.join(
+        __dirname,
+        '..',
+        'uploads',
+        document.stored_name
+      );
+
+      return res.download(
+        filePath,
+        document.original_name,
+        (error) => {
+          if (error) {
+            console.error('Document download failed:', error);
+
+            if (!res.headersSent) {
+              return res.status(
+                error.code === 'ENOENT' ? 404 : 500
+              ).json({
+                error: 'Could not download document.'
+              });
+            }
+          }
+        }
+      );
+    } catch (error) {
+      console.error('Document retrieval failed:', error);
+      return res.status(500).json({
+        error: 'Could not retrieve document.'
+      });
+    }
+  }
+);
+
+
+
 
 module.exports = app; // app nesnesini dışarıya açıyoruz, daha sonra server.js kullanacak.

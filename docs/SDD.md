@@ -157,6 +157,7 @@ erDiagram
 | PUT | /api/observations/:id | Edit an observation (sets is_edited=1) (linked specialist only) | M5 |
 | GET | /api/documents/:childId | List documents (M6, G3-84) | M6 |
 | POST | /api/documents/:childId | Upload a document using multipart/form-data (M6, G3-83) | M6 |
+| GET | /api/documents/:childId/:documentId/download | Download an authorized child's document (M6, G3-84) | M6 |
 | GET | /api/analytics/:childId | Fetch weekly completion stats and role-based AI summaries | M7 |
 | GET | /api/analytics/:childId | Fetch weekly completion stats and role-based AI summaries | M8 |
 
