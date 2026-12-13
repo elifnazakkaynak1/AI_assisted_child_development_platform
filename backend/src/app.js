@@ -10,6 +10,10 @@ const {generateSummary} = require('./ai'); //ai.js modülünü import ediyoruz.
 const db = require('./db'); //db.js modülünü import ediyoruz.
 const { authenticateToken, authorizeRoles } = require('./middleware/auth');
 const { requireChildAccess } = require('./middleware/childAccess'); // Çocuğa erişim yetkisini kontrol eden M2 middleware'i
+const multer = require('multer');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 
 const app = express(); //app adında bir uygulama nesnesi oluşturuyoruz.
 app.use(express.json()); //json formatında gelen verileri okuyabilmek için express.json() middleware'ini kullanıyoruz.
@@ -507,6 +511,198 @@ app.post(
   }
 );
 
+
+app.post(
+  '/api/children/:childId/observations',
+  authenticateToken,
+  authorizeRoles('specialist'),
+  requireChildAccess,
+  (req, res) => {
+    const childId = Number(req.params.childId);
+    const body = req.body ?? {};
+
+    const rawDate = body.date ?? body.observation_date ?? body.observationDate;
+    const rawContent = body.content ?? body.text;
+
+    if (
+      !isValidDate(rawDate) ||
+      typeof rawContent !== 'string' ||
+      rawContent.trim() === ''
+    ) {
+      return res.status(400).json({
+        error: 'Date (YYYY-MM-DD) and observation text are required.'
+      });
+    }
+
+    const child = db.prepare(
+      'SELECT id FROM users WHERE id = ? AND role = ?'
+    ).get(childId, 'child');
+
+    if (!child) {
+      return res.status(404).json({
+        error: 'Child not found.'
+      });
+    }
+
+    const result = db.prepare(`
+      INSERT INTO observations (
+        child_id,
+        specialist_id,
+        observation_date,
+        content,
+        is_edited
+      )
+      VALUES (?, ?, ?, ?, 0)
+    `).run(
+      childId,
+      req.user.id,
+      rawDate,
+      rawContent.trim()
+    );
+
+    const observation = db.prepare(`
+      SELECT
+        o.id,
+        o.child_id,
+        o.specialist_id,
+        u.name AS specialist_name,
+        u.type AS specialist_type,
+        o.observation_date,
+        o.content,
+        o.is_edited,
+        o.created_at,
+        o.updated_at
+      FROM observations o
+      JOIN users u ON u.id = o.specialist_id
+      WHERE o.id = ?
+    `).get(result.lastInsertRowid);
+
+    return res.status(201).json(observation);
+  }
+);
+
+
+app.get(
+  '/api/children/:childId/observations',
+  authenticateToken,
+  authorizeRoles('parent', 'specialist'),
+  requireChildAccess,
+  (req, res) => {
+    const childId = Number(req.params.childId);
+
+    const observations = db.prepare(`
+      SELECT
+        o.id,
+        o.child_id,
+        o.specialist_id,
+        u.name AS specialist_name,
+        u.type AS specialist_type,
+        o.observation_date,
+        o.content,
+        o.is_edited,
+        o.created_at,
+        o.updated_at
+      FROM observations o
+      JOIN users u ON u.id = o.specialist_id
+      WHERE o.child_id = ?
+      ORDER BY o.observation_date DESC, o.created_at DESC, o.id DESC
+    `).all(childId);
+
+    return res.status(200).json(observations);
+  }
+);
+
+app.put(
+  '/api/observations/:id',
+  authenticateToken,
+  authorizeRoles('specialist'),
+  (req, res, next) => {
+    const observationId = Number(req.params.id);
+
+    if (!Number.isInteger(observationId) || observationId < 1) {
+      return res.status(400).json({
+        error: 'Invalid observation ID.'
+      });
+    }
+
+    const existing = db.prepare(
+      'SELECT * FROM observations WHERE id = ?'
+    ).get(observationId);
+
+    if (!existing) {
+      return res.status(404).json({
+        error: 'Observation not found.'
+      });
+    }
+
+    req.observation = existing;
+    req.params.childId = String(existing.child_id);
+    return next();
+  },
+  requireChildAccess,
+  (req, res) => {
+    const existing = req.observation;
+
+    if (existing.specialist_id !== req.user.id) {
+      return res.status(403).json({
+        error: 'Only the authoring specialist can edit this observation.'
+      });
+    }
+
+    const body = req.body ?? {};
+    const rawContent = body.content ?? body.text;
+    const rawDate = body.date ?? body.observation_date ?? body.observationDate;
+
+    if (typeof rawContent !== 'string' || rawContent.trim() === '') {
+      return res.status(400).json({
+        error: 'Observation text is required.'
+      });
+    }
+
+    if (rawDate !== undefined && !isValidDate(rawDate)) {
+      return res.status(400).json({
+        error: 'Invalid date format. Use YYYY-MM-DD.'
+      });
+    }
+
+    const nextDate = rawDate ?? existing.observation_date;
+
+    db.prepare(`
+      UPDATE observations
+      SET
+        observation_date = ?,
+        content = ?,
+        is_edited = 1,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(
+      nextDate,
+      rawContent.trim(),
+      existing.id
+    );
+
+    const updated = db.prepare(`
+      SELECT
+        o.id,
+        o.child_id,
+        o.specialist_id,
+        u.name AS specialist_name,
+        u.type AS specialist_type,
+        o.observation_date,
+        o.content,
+        o.is_edited,
+        o.created_at,
+        o.updated_at
+      FROM observations o
+      JOIN users u ON u.id = o.specialist_id
+      WHERE o.id = ?
+    `).get(existing.id);
+
+    return res.status(200).json(updated);
+  }
+);
+
+
 app.get('/api/children',
   authenticateToken,
   authorizeRoles('parent', 'specialist'),
@@ -835,5 +1031,160 @@ app.post('/api/children/:childId/ai-summary',
     }
   }
 );
+
+const MAX_DOCUMENT_SIZE = 5 * 1024 * 1024; // 5 MB
+
+const documentUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_DOCUMENT_SIZE,
+    files: 1,
+    fields: 5
+  }
+});
+
+// Dosyanın gerçek içeriğine göre türünü belirle
+function detectDocumentType(buffer) {
+  if (buffer.subarray(0, 5).toString('ascii') === '%PDF-') {
+    return { mime: 'application/pdf', ext: '.pdf' };
+  }
+
+  if (
+    buffer.subarray(0, 8).equals(
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+    )
+  ) {
+    return { mime: 'image/png', ext: '.png' };
+  }
+
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xff &&
+    buffer[1] === 0xd8 &&
+    buffer[2] === 0xff
+  ) {
+    return { mime: 'image/jpeg', ext: '.jpg' };
+  }
+
+  const gifHeader = buffer.subarray(0, 6).toString('ascii');
+
+  if (gifHeader === 'GIF87a' || gifHeader === 'GIF89a') {
+    return { mime: 'image/gif', ext: '.gif' };
+  }
+
+  if (
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { mime: 'image/webp', ext: '.webp' };
+  }
+
+  return null;
+}
+
+app.post(
+  '/api/documents/:childId',
+  authenticateToken,
+  authorizeRoles('parent', 'specialist'),
+  requireChildAccess,
+
+  // Multipart dosyayı al; boyut ve format hatalarını 400 döndür
+  (req, res, next) => {
+    documentUpload.single('file')(req, res, (error) => {
+      if (error) {
+        return res.status(400).json({
+          error: error.code === 'LIMIT_FILE_SIZE'
+            ? 'File exceeds the 5 MB limit.'
+            : 'Invalid file upload.'
+        });
+      }
+
+      next();
+    });
+  },
+
+  async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({
+        error: 'A document file is required.'
+      });
+    }
+
+    const detectedType = detectDocumentType(req.file.buffer);
+
+    // Hem bildirilen MIME türü hem de dosya içeriği uygun olmalı
+    if (
+      !detectedType ||
+      req.file.mimetype !== detectedType.mime
+    ) {
+      return res.status(400).json({
+        error: 'Only valid PDF, JPEG, PNG, GIF or WebP files are allowed.'
+      });
+    }
+
+    const childId = Number(req.params.childId);
+    const uploadDir = path.join(__dirname, '..', 'uploads');
+
+    // Kullanıcının verdiği dosya adını sunucu yolu olarak kullanma
+    const originalName = req.file.originalname
+      .replace(/\\/g, '/')
+      .split('/')
+      .pop()
+      .slice(0, 255);
+
+    const storedName = crypto.randomUUID() + detectedType.ext;
+    const storedPath = path.join(uploadDir, storedName);
+
+    try {
+      await fs.promises.mkdir(uploadDir, { recursive: true });
+
+      await fs.promises.writeFile(
+        storedPath,
+        req.file.buffer,
+        { flag: 'wx' }
+      );
+
+      const result = db.prepare(`
+        INSERT INTO documents (
+          child_id,
+          uploaded_by,
+          original_name,
+          stored_name,
+          mime_type,
+          file_size
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(
+        childId,
+        req.user.id,
+        originalName,
+        storedName,
+        detectedType.mime,
+        req.file.size
+      );
+
+      return res.status(201).json({
+        id: Number(result.lastInsertRowid),
+        childId,
+        uploadedBy: req.user.id,
+        originalName,
+        mimeType: detectedType.mime,
+        fileSize: req.file.size
+      });
+
+    } catch (error) {
+      // Kayıt başarısızsa diskte kalan dosyayı temizle
+      await fs.promises.unlink(storedPath).catch(() => {});
+
+      console.error('Document upload failed:', error);
+
+      return res.status(500).json({
+        error: 'Could not upload document.'
+      });
+    }
+  }
+);
+
+
 
 module.exports = app; // app nesnesini dışarıya açıyoruz, daha sonra server.js kullanacak.

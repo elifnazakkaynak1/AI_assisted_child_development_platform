@@ -49,6 +49,17 @@ flowchart LR
 | **M7** | Weekly statistics | FR-M7-01, FR-M7-02, FR-M7-03|
 | **M8** | Role-based AI summary | FR-M8-01, FR-M8-02, FR-M8-03, FR-M8-04, FR-M8-05, FR-M8-06, FR-M8-07, FR-M8-08|
 
+### M6 — Document Upload Rules
+
+- Parents and linked Specialists can upload documents for a child.
+- Uploads use multipart/form-data with the field name `file`.
+- Supported formats: PDF, JPEG, PNG, GIF and WebP.
+- Maximum file size: 5 MB.
+- Invalid files return HTTP 400.
+- Unauthorized access returns HTTP 403.
+- Files are stored using randomly generated filenames.
+- Document metadata is saved in the documents table.
+
 ### M7 — Weekly Statistics Calculation Rules
 
 - A week starts on Monday and ends on Sunday.
@@ -141,10 +152,11 @@ erDiagram
 | POST | /api/schedule/:childId | Add a new event to the child's weekly schedule | M3 |
 | GET | /api/tasks/:childId | Get assigned tasks (Parent/Specialist) or own tasks (Child) | M4 |
 |POST | /api/tasks/:childId | Assign a new task or update completion status | M4 |
-| GET | /api/observations/:childId | Fetch dated observation entries for a child | M5 |
-| POST | /api/observations/:childId | Add a new observation entry or update an edited entry | M5 |
-| PUT | /api/observations/:id | Edit an observation (sets is_edited=1) | M5 |
-| GET | /api/documents/:childId | List, upload (POST), or download documents | M6 |
+| GET | /api/children/:childId/observations | Fetch dated observation entries for a child (parent and linked specialist only) | M5 |
+| POST | /api/children/:childId/observations | Add a new observation entry or update an edited entry (linked specialist only) | M5 |
+| PUT | /api/observations/:id | Edit an observation (sets is_edited=1) (linked specialist only) | M5 |
+| GET | /api/documents/:childId | List documents (M6, G3-84) | M6 |
+| POST | /api/documents/:childId | Upload a document using multipart/form-data (M6, G3-83) | M6 |
 | GET | /api/analytics/:childId | Fetch weekly completion stats and role-based AI summaries | M7 |
 | GET | /api/analytics/:childId | Fetch weekly completion stats and role-based AI summaries | M8 |
 
@@ -258,5 +270,6 @@ erDiagram
 | Date | Change | By |
 |---|---|---|
 | 2026-11-01 | First version | akinakca |
+| 2026-12-12 | Updated M5 observation endpoints and clarified observation read and edit access rules | akinakca |
 
 

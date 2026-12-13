@@ -7,6 +7,8 @@ import ScheduleScreen from '../features/schedule/ScheduleScreen';
 import AddEventForm from '../features/schedule/AddEventForm';
 import ParentSpecialistTaskList from '../features/tasks/ParentSpecialistTaskList';
 import AssignTaskForm from '../features/tasks/AssignTaskForm';
+import ObservationsSection from '../features/observations/ObservationsSection';
+
 
 export default function ParentDashboardPage() {
 
@@ -188,6 +190,14 @@ useEffect(() => {
               childId={selectedChildId}
               token={token}
             />
+
+            <ObservationsSection
+              key={`obs-${selectedChildId}`}
+              childId={selectedChildId}
+              token={token}
+              user={user}
+            />
+            
           </>
         )}
 
