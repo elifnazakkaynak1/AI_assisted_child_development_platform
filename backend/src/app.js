@@ -919,7 +919,118 @@ app.get(
   }
 );
 
+// G3-92: Haftalık AI özeti
+// Seçilen haftanın etkinlik, görev ve gözlemlerini toplar, yapay zekâya gönderir.
+// Çocuk rolü ve çocuğa bağlı olmayan uzman 403 alır.
 
+// Date nesnesini yerel saate göre YYYY-MM-DD metnine çevirir
+const toDateString = (date) =>
+  [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
+
+// Bu haftanın Pazartesi - Pazar aralığını döndürür
+const getCurrentWeekRange = () => {
+  const monday = new Date();
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  return { from: toDateString(monday), to: toDateString(sunday) };
+};
+
+app.post('/api/children/:childId/ai-summary',
+  authenticateToken,
+  authorizeRoles('parent', 'specialist'),
+  requireChildAccess,
+  async (req, res) => {
+    const childId = Number(req.params.childId);
+
+    // Tarih verilmezse bu hafta kullanılır
+    let { from, to } = req.query;
+    if (from === undefined && to === undefined) {
+      ({ from, to } = getCurrentWeekRange());
+    }
+
+    if (!isValidDate(from) || !isValidDate(to) || from > to) {
+      return res.status(400).json({ error: 'from and to must be valid YYYY-MM-DD dates and from must not be after to.' });
+    }
+
+    // Kayıtlar istemciden değil, sadece yetkili çocuğun id'sine göre veritabanından alınır.
+    // Her kaydın id'si tablo önekiyle başlar ki event-3 ile task-3 karışmasın.
+    const events = db.prepare(
+      `SELECT id, title, event_date, start_time, end_time
+       FROM events
+       WHERE child_id = ? AND event_date BETWEEN ? AND ?
+       ORDER BY event_date, start_time`
+    ).all(childId, from, to);
+
+    const tasks = db.prepare(
+      `SELECT task_id, title, description, area, due_date, status
+       FROM tasks
+       WHERE child_id = ? AND due_date BETWEEN ? AND ?
+       ORDER BY due_date`
+    ).all(childId, from, to);
+
+    const observations = db.prepare(
+      `SELECT id, observation_date, content, is_edited
+       FROM observations
+       WHERE child_id = ? AND observation_date BETWEEN ? AND ?
+       ORDER BY observation_date, id`
+    ).all(childId, from, to);
+
+    // Yapay zekâya sadece gerekli alanlar gider (e-posta, kullanıcı id'leri gitmez)
+    const records = [
+      ...events.map((event) => ({
+        id: `event-${event.id}`,
+        type: 'event',
+        title: event.title,
+        date: event.event_date,
+        startTime: event.start_time,
+        endTime: event.end_time,
+      })),
+      ...tasks.map((task) => ({
+        id: `task-${task.task_id}`,
+        type: 'task',
+        title: task.title,
+        description: task.description,
+        area: task.area,
+        dueDate: task.due_date,
+        status: task.status,
+      })),
+      ...observations.map((observation) => ({
+        id: `observation-${observation.id}`,
+        type: 'observation',
+        date: observation.observation_date,
+        content: observation.content,
+        edited: observation.is_edited === 1,
+      })),
+    ];
+
+    // Kayıt yoksa yapay zekâya gitme: kota harcanmaz, model boşluğu uydurmaz
+    if (records.length === 0) {
+      return res.status(200).json({
+        generated: false,
+        message: 'No records to summarize for this week.',
+        from,
+        to,
+        sources: [],
+      });
+    }
+
+    try {
+      const summary = await generateSummary({ role: req.user.role, records });
+      return res.status(200).json({ generated: true, ...summary, from, to });
+    } catch (error) {
+      console.error('AI summary failed:', error.message);
+      return res.status(502).json({ error: 'AI summary could not be generated.' });
+    }
+  }
+);
 
 const MAX_DOCUMENT_SIZE = 5 * 1024 * 1024; // 5 MB
 
