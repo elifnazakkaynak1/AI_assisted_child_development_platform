@@ -138,9 +138,8 @@ All 28 tasks of the v0.1 scope (M1–M4) planned for Sprint 2 were completed and
 
 ### Release v0.2
 - Tag: v0.2 (M1–M8)
-- Backend tests (Jest + Supertest): [N] tests, all passing in CI
-- Branch coverage: [X]% (target ≥ 40%)
-- End-to-end tests (Playwright): Flow 1 (specialist linking and access control), Flow 2 (schedule and task completion) [done/in progress], Flow 3 (specialist observation and AI summary) [done/in progress]
+- Measurement in progress
+- End-to-end tests (Playwright): Flow 1 (specialist linking and access control), Flow 2 (schedule and task completion)
 
 ### M8 notes
 - AI provider: Gemini, through a single backend module (`ai.js`) with a mock mode for tests and CI.
