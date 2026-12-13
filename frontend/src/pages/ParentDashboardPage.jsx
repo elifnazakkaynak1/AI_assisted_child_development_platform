@@ -9,6 +9,7 @@ import ParentSpecialistTaskList from '../features/tasks/ParentSpecialistTaskList
 import AssignTaskForm from '../features/tasks/AssignTaskForm';
 import ObservationsSection from '../features/observations/ObservationsSection';
 import WeeklyStatistics from '../features/statistics/WeeklyStatistics';
+import DocumentsSection from '../features/documents/DocumentsSection';
 
 
 export default function ParentDashboardPage() {
@@ -213,6 +214,12 @@ useEffect(() => {
               token={token}
               user={user}
             />
+
+            <DocumentsSection
+            key={`docs-${selectedChildId}`}
+            childId={selectedChildId}
+            token={token}
+          />
             
           </>
         )}

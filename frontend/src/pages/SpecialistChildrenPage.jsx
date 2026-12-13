@@ -7,7 +7,7 @@ import AddEventForm from '../features/schedule/AddEventForm';
 import ParentSpecialistTaskList from '../features/tasks/ParentSpecialistTaskList';
 import AssignTaskForm from '../features/tasks/AssignTaskForm';
 import ObservationsSection from '../features/observations/ObservationsSection';
-
+import DocumentsSection from '../features/documents/DocumentsSection';
 
 export default function SpecialistChildrenPage() {
   const { user, token } = useAuth();
@@ -228,6 +228,12 @@ export default function SpecialistChildrenPage() {
                 token={token}
                 user={user}
               />
+
+              <DocumentsSection
+              key={`docs-${selectedChildId}`}
+              childId={selectedChildId}
+              token={token}
+            />
 
             </>
           )}
