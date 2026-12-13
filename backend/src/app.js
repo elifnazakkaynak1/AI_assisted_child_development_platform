@@ -1032,6 +1032,42 @@ app.post('/api/children/:childId/ai-summary',
   }
 );
 
+// G3-93: AI özeti geri bildirimi
+// app.js içinde, ai-summary endpoint'inin HEMEN ALTINA (module.exports = app; satırının üstüne) ekle.
+// Kullanıcı bir haftanın özetini "helpful" (faydalı) ya da "incorrect" (hatalı) diye işaretler.
+// Aynı kullanıcı aynı çocuk ve aynı hafta için tekrar oy verirse eski oyu güncellenir (çift kayıt olmaz).
+app.post('/api/children/:childId/ai-summary/feedback',
+  authenticateToken,
+  authorizeRoles('parent', 'specialist'),
+  requireChildAccess,
+  (req, res) => {
+    const childId = Number(req.params.childId);
+    const { rating, from, to } = req.body || {};
+
+    if (rating !== 'helpful' && rating !== 'incorrect') {
+      return res.status(400).json({ error: "rating must be 'helpful' or 'incorrect'." });
+    }
+
+    if (!isValidDate(from) || !isValidDate(to) || from > to) {
+      return res.status(400).json({ error: 'from and to must be valid YYYY-MM-DD dates and from must not be after to.' });
+    }
+
+    try {
+      db.prepare(
+        `INSERT INTO ai_feedback (child_id, user_id, role, rating, from_date, to_date)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (child_id, user_id, from_date, to_date)
+         DO UPDATE SET rating = excluded.rating, updated_at = CURRENT_TIMESTAMP`
+      ).run(childId, req.user.id, req.user.role, rating, from, to);
+
+      return res.status(200).json({ saved: true, rating, from, to });
+    } catch (error) {
+      console.error('AI feedback failed:', error.message);
+      return res.status(500).json({ error: 'Feedback could not be saved.' });
+    }
+  }
+);
+
 const MAX_DOCUMENT_SIZE = 5 * 1024 * 1024; // 5 MB
 
 const documentUpload = multer({

@@ -108,4 +108,24 @@ db.exec(`
 
 `);
 
+// G3-93: AI özeti geri bildirimleri
+// db.js içinde, `module.exports = db;` satırının HEMEN ÜSTÜNE ekle.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS ai_feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    child_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    rating TEXT NOT NULL CHECK (rating IN ('helpful', 'incorrect')),
+    from_date TEXT NOT NULL,
+    to_date TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (child_id, user_id, from_date, to_date),
+    FOREIGN KEY (child_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+  );
+`);
+
+
 module.exports = db;

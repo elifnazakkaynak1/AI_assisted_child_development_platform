@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import ScheduleScreen from '../features/schedule/ScheduleScreen';
@@ -145,12 +146,19 @@ export default function SpecialistChildrenPage() {
                   <strong style={{ color: '#1b1919' }}>{child.name}</strong>
 
 
+                  <Link
+                    to={`/children/${child.id}/ai-summary`}
+                    style={{ marginLeft: 'auto', color: '#115e59', fontWeight: 600 }}
+                  >
+                    Haftalık AI özeti →
+                  </Link>
+
                   <button
                     type="button"
                     onClick={() => setSelectedChildId(child.id)}
                     aria-pressed={selectedChildId === child.id}
                     style={{
-                      marginLeft: 'auto',
+                      marginLeft: 0,
                       padding: '9px 14px',
                       border: '1px solid #99c9b5',
                       borderRadius: '8px',
