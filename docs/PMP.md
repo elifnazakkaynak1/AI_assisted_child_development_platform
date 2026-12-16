@@ -118,16 +118,42 @@ All 28 tasks of the v0.1 scope (M1–M4) planned for Sprint 2 were completed and
 
 ---
 
-## PMP-5. Progress Review: Final (v1.0)
+## PMP-5 – Progress Review: v0.2
 
-**Jira board screenshot:**  
+### Epic status
+| Epic | Status |
+| --- | --- |
+| PMP-1 – Project, team | Done |
+| PMP-2 – Work packages, sprint plan | Done |
+| PMP-3 – Progress review v0.1 | Done |
+| PMP-4 – Progress review | [Done / In Review] |
+| M1–M4 | Done (v0.1) |
+| M5 – Specialist entries | [Done / In Review] |
+| M6 – Documents | [Done / In Review] |
+| M7 – Weekly statistics | [Done / In Review] |
+| M8 – Role-based AI summary | [Done / In Review] |
 
-| Epic | Planned for this point | Status (Done / In progress / Not started) |
-|---|---|---|
-| | | |
-| | | |
+### Jira board
+![Sprint 4 board](img/sprint4-board.png)
 
-**Changes to the plan (if any):**
+### Release v0.2
+- Tag: v0.2 (M1–M8)
+- Measurement in progress
+- End-to-end tests (Playwright): Flow 1 (specialist linking and access control), Flow 2 (schedule and task completion)
+
+### M8 notes
+- AI provider: Gemini, through a single backend module (`ai.js`) with a mock mode for tests and CI.
+- Separate prompts for parent and specialist; safety rules forbid diagnosis, treatment and decisions.
+- Only records the requesting user may access are sent to the AI; the child gets 403.
+- Output is labelled "AI-generated" and lists its source records; users can mark a summary helpful or incorrect.
+
+### Changes to the plan
+- Sprint 4 ran 7–20 Dec; the plan was shifted to fit the schedule.
+- GitHub Models was no longer available, so Gemini was chosen.
+- End-to-end test tasks were added for the three critical flows and for M6/M7.
+
+### Next steps (v1.0)
+- Update SRS and SDD, raise branch coverage to ≥ 60%, add an end-to-end test for each of M1–M8, finalise README and final report (including AI tool declaration).
 
 ---
 
