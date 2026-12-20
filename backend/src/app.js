@@ -64,14 +64,6 @@ app.post('/api/auth/login', (req, res) => {
   });
 });
 
-app.get('/api/ai/summary', async (req, res) => { // /api/ai/summary endpoint'ine gelen GET isteğine yanıt olarak generateSummary fonksiyonunu çağırıyoruz.
-  
-  const summary = await generateSummary({
-    role: 'parent',
-    records: [{ id: 1 }, { id: 2 }],
-  });
-  res.json(summary);
-});
 
 app.get('/api/me', authenticateToken, (req, res) => {
   const user = db
