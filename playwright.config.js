@@ -22,6 +22,7 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         DB_PATH: testDbPath,
+        DOCUMENT_UPLOAD_DIR: `${testDbPath}-uploads`,
         JWT_SECRET: 'jwt_key',
         AI_MODE: 'mock',
         NODE_ENV: 'test',

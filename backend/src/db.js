@@ -185,4 +185,22 @@ if (!db.prepare('PRAGMA table_info(tasks)').all().some(c => c.name === 'recurren
   db.exec('ALTER TABLE tasks ADD COLUMN recurrence_rule TEXT');
 }
 
+// G3-97: preserve previous document access on the first migration only.
+if (!db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'document_shares'").get()) {
+  db.transaction(() => {
+    db.exec(`
+      CREATE TABLE document_shares (
+        document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+        specialist_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        PRIMARY KEY (document_id, specialist_id)
+      );
+      INSERT INTO document_shares (document_id, specialist_id)
+      SELECT d.id, r.related_user_id
+      FROM documents d
+      JOIN relations r ON r.child_id = d.child_id AND r.relation_type = 'specialist'
+      JOIN users u ON u.id = r.related_user_id AND u.role = 'specialist';
+    `);
+  })();
+}
+
 module.exports = db;
