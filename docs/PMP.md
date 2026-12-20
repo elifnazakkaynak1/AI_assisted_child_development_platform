@@ -56,8 +56,8 @@ Note: Bonus tasks are not included in number of tasks.
 |---|---|---|---|
 | Sprint 1 | 4, 5, 6| Incremental development on Github, tracked in Jira, SRS, SDD, PMP-1 and PMP-2| Walking skeleton (v0.0), Week 6 |
 | Sprint 2 | 7, 8| Development of M1-M4, PMP-3, PMP-4, first end-to-end test with CI| Release v0.1, mid-term |
-| Sprint 3 | 9, 10| Development of M5-M8, PMP-4|
-| Sprint 4 | 11, 12| End-to-end test for each of M1-M8 and 3 critical flows| Final versions of SRS and SDD| Release v0.2 and v1.0, final |
+| Sprint 3 | 9, 10| Development of M5-M8, PMP-4| M5-M8 continue in Sprint 4 (see PMP-4) |
+| Sprint 4 | 11, 12| M5-M8 completed, end-to-end test for each of M1-M8 and 3 critical flows, final versions of SRS and SDD, PMP-5 and PMP-6| Release v0.2 and v1.0, final |
 
 ---
 
@@ -105,7 +105,7 @@ All 28 tasks of the v0.1 scope (M1–M4) planned for Sprint 2 were completed and
 | M1–M4 | Release v0.1 (login and roles, linking specialists, weekly schedule, tasks) | Done (28/28 tasks), v0.1 tagged on main |
 | M5 | Specialist entries | In progress (0/6 tasks) |
 | M6 | Documents | In progress (1/6 tasks) |
-| M7 | Weekly statistics | [Done / In progress / Not started] (1/4 tasks) |
+| M7 | Weekly statistics | In progress (1/4 tasks) |
 | M8 | Role-based AI summary | In progress (2/8 tasks). Real AI provider integration (Gemini) and role prompts with safety rules are implemented and in review (G3-90, G3-91); weekly summary API, summary page and summary feedback remain |
 
 **Changes to the plan (if any):**
@@ -118,46 +118,66 @@ All 28 tasks of the v0.1 scope (M1–M4) planned for Sprint 2 were completed and
 
 ---
 
-## PMP-5 – Progress Review: v0.2
+## PMP-5. Progress Review: Final (v1.0)
 
-### Epic status
-| Epic | Status |
-| --- | --- |
-| PMP-1 – Project, team | Done |
-| PMP-2 – Work packages, sprint plan | Done |
-| PMP-3 – Progress review v0.1 | Done |
-| PMP-4 – Progress review | [Done / In Review] |
-| M1–M4 | Done (v0.1) |
-| M5 – Specialist entries | [Done / In Review] |
-| M6 – Documents | [Done / In Review] |
-| M7 – Weekly statistics | [Done / In Review] |
-| M8 – Role-based AI summary | [Done / In Review] |
+**Jira board screenshot:**
 
-### Jira board
-![Sprint 4 board](img/sprint4-board.png)
+![Jira board at the end of Sprint 4](img/sprint4-board.png)
 
-### Release v0.2
-- Tag: v0.2 (M1–M8)
-- Measurement in progress
-- End-to-end tests (Playwright): Flow 1 (specialist linking and access control), Flow 2 (schedule and task completion)
+| Epic | Planned for this point | Status (Done / In progress / Not started) |
+|---|---|---|
+| PMP-1 | Project, Jira setup, team and roles | Done |
+| PMP-2 | Work packages and sprint plan | Done |
+| PMP-3 | Progress review: mid-term (v0.1) | Done |
+| PMP-4 | Progress review: v0.2 | Done |
+| M1–M4 | Release v0.1 (login and roles, linking specialists, weekly schedule, tasks) | Done, v0.1 tagged on main |
+| M5 | Specialist entries | Done |
+| M6 | Documents | Done |
+| M7 | Weekly statistics | Done |
+| M8 | Role-based AI summary | Done |
+| PMP-5 | Progress review: final (v1.0) | Done |
+| PMP-6 | Retrospective | Done |
 
-### M8 notes
-- AI provider: Gemini, through a single backend module (`ai.js`) with a mock mode for tests and CI.
-- Separate prompts for parent and specialist; safety rules forbid diagnosis, treatment and decisions.
-- Only records the requesting user may access are sent to the AI; the child gets 403.
-- Output is labelled "AI-generated" and lists its source records; users can mark a summary helpful or incorrect.
+### What was done in Sprint 4 (7–20 December)
+
+- **M5–M8 completed.** Specialist observations with the "edited" mark, document upload, list and download, weekly statistics (grouped by `due_date`), and the role-based AI summary: weekly summary API, summary page, source links, "AI-generated" label and helpful/incorrect feedback.
+- **End-to-end tests (Playwright) for every module:** login (M1), Flow 1 (M2), Flow 2 (M3, M4), Flow 3 (M5, M8), documents (M6) and weekly statistics (M7). The suite runs in CI together with the Jest + Supertest backend tests. The AI always runs in mock mode in tests and CI.
+- **Branch coverage:** 79.1% for the backend (Jest `--coverage`), above the 60% target; 86.0% statements, 87.8% functions. Measured on 20 December; the command is in the README.
+- **Optional extensions (all merged):** monthly calendar view (G3-62), recurring tasks (G3-70), parent approval status (G3-71), due-date reminders and notifications (G3-72), observation edit history (G3-96), per-document sharing (G3-97) and AI task suggestions (G3-98). AI task suggestions are only suggestions: a human converts one into a task or dismisses it.
+- **Documents:** SRS and SDD updated to match the final code (relations table, observation, document and feedback tables, all API endpoints, extensions, test traceability); README rewritten and checked by installing the application from a fresh clone.
+- **Security clean-up:** an unauthenticated demo AI route was removed.
+
+### Release v1.0
+
+- Tag: v1.0 on main (M1–M8 and the optional extensions listed above).
+- The application installs and runs by following the README (backend, frontend, test accounts, mock AI mode).
+- Release v0.2 (M1–M8) was the earlier release; v1.0 adds the end-to-end tests for M1–M8, the final SRS/SDD and the extensions.
 
 ### Changes to the plan
-- Sprint 4 ran 7–20 Dec; the plan was shifted to fit the schedule.
-- GitHub Models was no longer available, so Gemini was chosen.
-- End-to-end test tasks were added for the three critical flows and for M6/M7.
 
-### Next steps (v1.0)
-- Update SRS and SDD, raise branch coverage to ≥ 60%, add an end-to-end test for each of M1–M8, finalise README and final report (including AI tool declaration).
+- Sprint 4 ran 7–20 December; M5–M8 and v0.2 moved from Sprint 3 into Sprint 4 (see PMP-4).
+- GitHub Models was no longer available, so the Gemini API was chosen.
+- End-to-end test tasks were added for the three critical flows and for M6 and M7.
+- Optional extensions were added after the eight required modules were finished.
+
+### Next steps
+
+- Submit the final report (with the AI tool declaration and the demo video link) to WebOnline by 3 January 2027.
+- Prepare the presentation and live demo.
 
 ---
 
 ## PMP-6. Retrospective
 
-- What worked well in using Jira:
-- What we would do differently:
+- **What worked well in using Jira:**
+  - Project management, task tracking and assignment worked very well. Every module had an epic, an owner and small tasks, and we could see how far we had progressed.
+  - We could follow each other's work and check the status of connected tasks.
+  - Once GitHub was connected, branch names and commit messages with the Jira key linked the code to the tasks.
+- **What was difficult:**
+  - Connecting GitHub to Jira at the start was hard.
+  - When a task had more than one commit, Jira did not always show it as merged, even after the pull request was merged. This confused us a lot.
+  - For a while an epic marked as Done was not shown as done, which also caused trouble.
+  - At first we did not know how to connect (link) tasks to each other.
+- **What we would do differently:**
+  - Link related tasks from the beginning and use the Timeline view more actively.
+  - Create the tasks in bulk from a CSV file instead of opening them one by one; we saw this in the Project Management course.
