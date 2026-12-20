@@ -34,6 +34,7 @@ export default function AssignTaskForm({ role, childId, token, onTaskAssigned })
   const [description, setDescription] = useState('');
   const [area, setArea] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [requiresParentApproval, setRequiresParentApproval] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -70,7 +71,7 @@ export default function AssignTaskForm({ role, childId, token, onTaskAssigned })
       title: title.trim(),
       description: description.trim(),
       area,
-      dueDate: isoDueDate
+      dueDate: isoDueDate, requiresParentApproval
     };
 
 
@@ -118,6 +119,7 @@ export default function AssignTaskForm({ role, childId, token, onTaskAssigned })
       setDescription('');
       setArea('');
       setDueDate('');
+      setRequiresParentApproval(false);
 
       // İleride görev listesinin yenilenmesini sağlar
       if (onTaskAssigned) {
@@ -222,6 +224,11 @@ export default function AssignTaskForm({ role, childId, token, onTaskAssigned })
             maxLength={10}
             style={inputStyle}
           />
+        </label>
+
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <input type="checkbox" checked={requiresParentApproval} onChange={e => setRequiresParentApproval(e.target.checked)} />
+          Ebeveyn onayı gerekir
         </label>
 
         {error && (

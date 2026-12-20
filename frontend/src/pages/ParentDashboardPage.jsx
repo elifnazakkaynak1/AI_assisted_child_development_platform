@@ -198,6 +198,7 @@ useEffect(() => {
               key={`${selectedChildId}-${taskVersion}`}
               childId={selectedChildId}
               token={token}
+              onTaskReviewed={() => setTaskVersion(previous => previous + 1)}
             />
 
             <WeeklyStatistics

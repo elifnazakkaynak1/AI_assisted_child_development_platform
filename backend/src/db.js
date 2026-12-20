@@ -66,7 +66,8 @@ db.exec(`
     due_date TEXT NOT NULL,
 
     status TEXT NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending', 'completed')),
+    CHECK (status IN ('pending', 'completed', 'waiting_for_parent_approval')),
+    requires_parent_approval INTEGER NOT NULL DEFAULT 0 CHECK (requires_parent_approval IN (0, 1)),
 
     assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     completed_at TEXT,
@@ -127,5 +128,45 @@ db.exec(`
   );
 `);
 
+
+// G3-71: migrate existing task records without reseeding.
+if (!db.prepare('PRAGMA table_info(tasks)').all().some(c => c.name === 'requires_parent_approval')) {
+  db.transaction(() => {
+    const sequence = db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'tasks'").get()?.seq || 0;
+    db.exec(`CREATE TABLE tasks_g371_new (
+    task_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    child_id INTEGER NOT NULL,
+    assigned_by INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT,
+
+    area TEXT NOT NULL
+      CHECK (area IN (
+        'academic',
+        'language',
+        'motor',
+       'social-emotional',
+        'self-care'
+     )),
+
+    due_date TEXT NOT NULL,
+
+    status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'completed', 'waiting_for_parent_approval')),
+    requires_parent_approval INTEGER NOT NULL DEFAULT 0 CHECK (requires_parent_approval IN (0, 1)),
+
+    assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at TEXT,
+
+    FOREIGN KEY (child_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (assigned_by) REFERENCES users(id)
+  );
+      INSERT INTO tasks_g371_new (task_id, child_id, assigned_by, title, description, area, due_date, status, assigned_at, completed_at) SELECT task_id, child_id, assigned_by, title, description, area, due_date, status, assigned_at, completed_at FROM tasks;
+      DROP TABLE tasks;
+      ALTER TABLE tasks_g371_new RENAME TO tasks;
+    `);
+    db.prepare("UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'tasks'").run(sequence);
+  })();
+}
 
 module.exports = db;
