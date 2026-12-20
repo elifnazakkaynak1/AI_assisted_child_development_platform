@@ -174,7 +174,7 @@ app.post(
   requireChildAccess,
   (req, res) => {
     const childId = Number(req.params.childId);
-    const { title, description, area, dueDate } = req.body ?? {};
+    const { title, description, area, dueDate, requiresParentApproval = false } = req.body ?? {};
 
     // Görev için izin verilen gelişim alanları
     const validAreas = [
@@ -193,6 +193,7 @@ app.post(
       title.trim() === '' ||
       !validAreas.includes(area) ||
       !isValidDate(dueDate) ||
+      typeof requiresParentApproval !== 'boolean' ||
       (
         description !== undefined &&
         description !== null &&
@@ -214,9 +215,9 @@ app.post(
           title,
           description,
           area,
-          due_date
+          due_date, requires_parent_approval
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       `).run(
         childId,
         req.user.id,
@@ -225,7 +226,7 @@ app.post(
           ? description.trim() || null
           : null,
         area,
-        dueDate
+        dueDate, Number(requiresParentApproval)
       );
 
       // Oluşturulan görevi veritabanından getir
@@ -240,7 +241,7 @@ app.post(
           due_date,
           status,
           assigned_at,
-          completed_at
+          completed_at, requires_parent_approval
         FROM tasks
         WHERE task_id = ?
       `).get(result.lastInsertRowid);
@@ -295,7 +296,7 @@ app.get(
           due_date,
           status,
           assigned_at,
-          completed_at
+          completed_at, requires_parent_approval
         FROM tasks
         WHERE child_id = ?
           AND (? != 'specialist' OR assigned_by = ?)
@@ -346,8 +347,8 @@ app.patch(
       const result = db.prepare(`
         UPDATE tasks
         SET
-          status = 'completed',
-          completed_at = CURRENT_TIMESTAMP
+          status = CASE WHEN requires_parent_approval = 1 THEN 'waiting_for_parent_approval' ELSE 'completed' END,
+          completed_at = CASE WHEN requires_parent_approval = 1 THEN NULL ELSE CURRENT_TIMESTAMP END
         WHERE task_id = ?
           AND child_id = ?
           AND status = 'pending'
@@ -365,7 +366,7 @@ app.patch(
           due_date,
           status,
           assigned_at,
-          completed_at
+          completed_at, requires_parent_approval
         FROM tasks
         WHERE task_id = ? AND child_id = ?
       `).get(taskId, childId);
@@ -380,14 +381,14 @@ app.patch(
       // Zaten tamamlanmış görev tekrar güncellenmez
       if (result.changes === 0) {
         return res.status(200).json({
-          message: 'Task already completed.',
+          message: task.status === 'completed' ? 'Task already completed.' : 'Task awaiting parent approval.',
           task
         });
       }
 
       // Tamamlanan görevin güncel bilgilerini döndür
       return res.status(200).json({
-        message: 'Task completed successfully.',
+        message: task.status === 'completed' ? 'Task completed successfully.' : 'Task awaiting parent approval.',
         task
       });
     } catch (error) {
@@ -401,6 +402,32 @@ app.patch(
 );
 
 
+
+// G3-71: only a linked parent may review a submitted task.
+app.patch('/api/children/:childId/tasks/:taskId/approval',
+  authenticateToken, authorizeRoles('parent'), requireChildAccess, (req, res) => {
+    const childId = Number(req.params.childId);
+    const taskId = Number(req.params.taskId);
+    const decision = req.body?.decision;
+    if (!Number.isSafeInteger(taskId) || taskId <= 0 || !['approve', 'reject'].includes(decision)) {
+      return res.status(400).json({ error: 'Invalid task or decision.' });
+    }
+    try {
+      const result = db.prepare(`UPDATE tasks SET status = ?,
+        completed_at = CASE WHEN ? = 'completed' THEN CURRENT_TIMESTAMP ELSE NULL END
+        WHERE task_id = ? AND child_id = ? AND requires_parent_approval = 1
+        AND status = 'waiting_for_parent_approval'`);
+      const status = decision === 'approve' ? 'completed' : 'pending';
+      const changed = result.run(status, status, taskId, childId);
+      const task = db.prepare('SELECT * FROM tasks WHERE task_id = ? AND child_id = ?').get(taskId, childId);
+      if (!task) return res.status(404).json({ error: 'Task not found.' });
+      if (!changed.changes) return res.status(409).json({ error: 'Task is not awaiting approval.' });
+      return res.json({ task });
+    } catch (error) {
+      console.error('Task approval failed:', error);
+      return res.status(500).json({ error: 'Could not review task.' });
+    }
+  });
 
 // Belirtilen tarih aralığında çocuğun etkinliklerini listele
 app.get(

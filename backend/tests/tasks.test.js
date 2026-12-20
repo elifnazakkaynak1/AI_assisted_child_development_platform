@@ -167,3 +167,23 @@ describe('G3-69 - M4 Task Tests (FR-M4-01..05)', () => {
   });
 
 });
+
+
+test('G3-71: approval required, reject and resubmit, parent-only approval', async () => {
+  const url = `/api/children/${childId}/tasks`;
+  const assigned = await request(app).post(url).set('Authorization', `Bearer ${parentToken}`).send({...taskBody, requiresParentApproval: true});
+  expect(assigned.status).toBe(201);
+  const taskUrl = `${url}/${assigned.body.task.task_id}`;
+  const complete = () => request(app).patch(`${taskUrl}/complete`).set('Authorization', `Bearer ${childToken}`);
+  const review = (decision, token = parentToken) => request(app).patch(`${taskUrl}/approval`).set('Authorization', `Bearer ${token}`).send({decision});
+  expect((await review('approve')).status).toBe(409);
+  expect((await complete()).body.task).toMatchObject({status: 'waiting_for_parent_approval', completed_at: null});
+  expect((await review('approve', childToken)).status).toBe(403);
+  expect((await review('approve', unlinkedSpecialistToken)).status).toBe(403);
+  expect((await review('reject')).body.task).toMatchObject({status: 'pending', completed_at: null});
+  expect((await complete()).body.task.status).toBe('waiting_for_parent_approval');
+  const approved = await review('approve');
+  expect(approved.body.task.status).toBe('completed');
+  expect(approved.body.task.completed_at).toBeTruthy();
+  expect((await review('approve')).status).toBe(409);
+});

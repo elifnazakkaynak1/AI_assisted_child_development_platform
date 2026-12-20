@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
 
 // Backend'den gelen gelişim alanlarını Türkçe gösterir.
 const areaLabels = {
@@ -25,8 +26,25 @@ function formatDate(value) {
 
 export default function ParentSpecialistTaskList({
   childId,
-  token
+  token, onTaskReviewed
 }) {
+  const { user } = useAuth();
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewError, setReviewError] = useState('');
+  async function review(taskId, decision) {
+    setReviewing(true);
+    setReviewError('');
+    try {
+      const response = await fetch(`/api/children/${childId}/tasks/${taskId}/approval`, {
+        method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision })
+      });
+      if (!response.ok) throw new Error('Görev onayı güncellenemedi.');
+      handleRefresh();
+      onTaskReviewed?.();
+    } catch (err) { setReviewError(err.message); }
+    finally { setReviewing(false); }
+  }
   // refreshKey değiştiğinde görev listesi yeniden yüklenir.
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -158,6 +176,7 @@ export default function ParentSpecialistTaskList({
         tamamlanma durumlarını görüntüleyebilirsiniz.
       </p>
 
+      {reviewError && <p role="alert">{reviewError}</p>}
       {/* Yüklenme ve hata mesajları */}
       {loading && (
         <p role="status">Görevler yükleniyor...</p>
@@ -256,8 +275,14 @@ export default function ParentSpecialistTaskList({
                     >
                       {completed
                         ? '✓ Tamamlandı'
-                        : 'Bekliyor'}
+                        : task.status === 'waiting_for_parent_approval' ? 'Ebeveyn onayı bekleniyor' : 'Bekliyor'}
                     </span>
+                    {user?.role === 'parent' && task.status === 'waiting_for_parent_approval' && (
+                      <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+                        <button type="button" disabled={reviewing} onClick={() => review(task.task_id, 'approve')} style={{ background: '#115e59', color: '#fff', border: 0, borderRadius: 8, padding: '9px 16px' }}>Onayla</button>
+                        <button type="button" disabled={reviewing} onClick={() => review(task.task_id, 'reject')} style={{ background: '#fff', color: '#991b1b', border: '1px solid #991b1b', borderRadius: 8, padding: '9px 16px' }}>Reddet</button>
+                      </div>
+                    )}
                   </article>
                 );
               })}

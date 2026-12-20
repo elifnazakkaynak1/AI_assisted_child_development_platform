@@ -97,7 +97,7 @@ export default function ChildTaskList({ childId, token }) {
         );
       }
 
-      if (!data.task || data.task.status !== 'completed') {
+      if (!data.task || !['completed', 'waiting_for_parent_approval'].includes(data.task.status)) {
         throw new Error(
           'Sunucudan geçersiz görev yanıtı alındı.'
         );
@@ -241,7 +241,9 @@ export default function ChildTaskList({ childId, token }) {
                       {formatDate(task.due_date)}
                     </p>
 
-                    {completed ? (
+                    {task.status === 'waiting_for_parent_approval' ? (
+                      <p style={{ color: '#92592e', fontWeight: 600 }}>Ebeveyn onayı bekleniyor</p>
+                    ) : completed ? (
                       <span
                         style={{
                           display: 'inline-block',
