@@ -169,4 +169,9 @@ if (!db.prepare('PRAGMA table_info(tasks)').all().some(c => c.name === 'requires
   })();
 }
 
+// G3-70: existing tasks remain non-recurring; no reseed is required.
+if (!db.prepare('PRAGMA table_info(tasks)').all().some(c => c.name === 'recurrence_rule')) {
+  db.exec('ALTER TABLE tasks ADD COLUMN recurrence_rule TEXT');
+}
+
 module.exports = db;

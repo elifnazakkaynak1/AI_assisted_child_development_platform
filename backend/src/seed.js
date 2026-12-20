@@ -61,6 +61,7 @@ db.exec(`
     status TEXT NOT NULL DEFAULT 'pending'
       CHECK (status IN ('pending', 'completed', 'waiting_for_parent_approval')),
     requires_parent_approval INTEGER NOT NULL DEFAULT 0 CHECK (requires_parent_approval IN (0, 1)),
+    recurrence_rule TEXT,
     assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     completed_at TEXT,
 

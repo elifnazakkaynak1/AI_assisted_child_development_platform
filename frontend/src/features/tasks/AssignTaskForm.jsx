@@ -1,6 +1,11 @@
 
 import { useState } from 'react';
 
+const WEEKDAYS = [
+  [1, 'Pzt'], [2, 'Sal'], [3, 'Çar'], [4, 'Per'],
+  [5, 'Cum'], [6, 'Cmt'], [7, 'Paz']
+];
+
 
 
 
@@ -35,6 +40,9 @@ export default function AssignTaskForm({ role, childId, token, onTaskAssigned })
   const [area, setArea] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [requiresParentApproval, setRequiresParentApproval] = useState(false);
+  const [isRecurring, setIsRecurring] = useState(false);
+  const [repeatDays, setRepeatDays] = useState([]);
+  const [repeatWeeks, setRepeatWeeks] = useState(2);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -67,11 +75,17 @@ export default function AssignTaskForm({ role, childId, token, onTaskAssigned })
       return;
     }
 
+    if (isRecurring && repeatDays.length === 0) {
+      setError('Tekrar için en az bir gün seçin.');
+      return;
+    }
+
     const newTask = {
       title: title.trim(),
       description: description.trim(),
       area,
-      dueDate: isoDueDate, requiresParentApproval
+      dueDate: isoDueDate, requiresParentApproval,
+      ...(isRecurring ? { recurrence: { days: repeatDays, weeks: repeatWeeks } } : {})
     };
 
 
@@ -110,16 +124,18 @@ export default function AssignTaskForm({ role, childId, token, onTaskAssigned })
         );
       }
 
-      // Başarılı görev atamasından sonra listeyi güncelle
-      onTaskAssigned?.();
-
       // Görev başarıyla kaydedildiğinde formu temizle
-      setMessage('Görev başarıyla atandı.');
+      setMessage(isRecurring
+        ? `${data.createdCount} tekrarlanan görev başarıyla atandı.`
+        : 'Görev başarıyla atandı.');
       setTitle('');
       setDescription('');
       setArea('');
       setDueDate('');
       setRequiresParentApproval(false);
+      setIsRecurring(false);
+      setRepeatDays([]);
+      setRepeatWeeks(2);
 
       // İleride görev listesinin yenilenmesini sağlar
       if (onTaskAssigned) {
@@ -214,7 +230,7 @@ export default function AssignTaskForm({ role, childId, token, onTaskAssigned })
 
 
         <label>
-          Tarih (GG.AA.YYYY) *
+          {isRecurring ? 'Başlangıç tarihi (GG.AA.YYYY) *' : 'Tarih (GG.AA.YYYY) *'}
           <input
             type="text"
             inputMode="numeric"
@@ -230,6 +246,50 @@ export default function AssignTaskForm({ role, childId, token, onTaskAssigned })
           <input type="checkbox" checked={requiresParentApproval} onChange={e => setRequiresParentApproval(e.target.checked)} />
           Ebeveyn onayı gerekir
         </label>
+
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <input
+            type="checkbox"
+            checked={isRecurring}
+            onChange={e => setIsRecurring(e.target.checked)}
+          />
+          Haftalık tekrarla
+        </label>
+
+        {isRecurring && (
+          <fieldset style={{ border: '1px solid #d6e4dc', borderRadius: '8px', padding: '12px', minWidth: 0 }}>
+            <legend style={{ color: '#134e4a', fontWeight: 600 }}>Tekrar günleri</legend>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+              {WEEKDAYS.map(([day, label]) => (
+                <label key={day} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <input
+                    type="checkbox"
+                    checked={repeatDays.includes(day)}
+                    onChange={e => setRepeatDays(previous =>
+                      e.target.checked ? [...previous, day] : previous.filter(value => value !== day)
+                    )}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <label style={{ display: 'block', marginTop: '12px' }}>
+              Kaç hafta?
+              <select
+                value={repeatWeeks}
+                onChange={e => setRepeatWeeks(Number(e.target.value))}
+                style={inputStyle}
+              >
+                {Array.from({ length: 12 }, (_, index) => index + 1).map(weeks => (
+                  <option key={weeks} value={weeks}>{weeks} hafta</option>
+                ))}
+              </select>
+            </label>
+            <p style={{ color: '#57534e', marginBottom: 0, fontSize: '0.9rem' }}>
+              Başlangıç tarihinden itibaren seçilen günlerde {repeatDays.length * repeatWeeks} görev oluşturulur.
+            </p>
+          </fieldset>
+        )}
 
         {error && (
           <p role="alert" style={{ color: '#991b1b' }}>
