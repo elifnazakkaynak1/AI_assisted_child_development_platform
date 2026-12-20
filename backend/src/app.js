@@ -452,6 +452,58 @@ app.patch('/api/children/:childId/tasks/:taskId/approval',
     }
   });
 
+// G3-72: derive in-app notifications from persisted tasks, without duplicate records.
+app.get('/api/notifications',
+  authenticateToken,
+  authorizeRoles('parent', 'specialist', 'child'),
+  (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      const userId = req.user.id;
+      if (req.user.role === 'child') {
+        const assignments = db.prepare(`
+          SELECT 'task_assigned' AS type, task_id AS taskId, title AS taskTitle,
+                 due_date AS dueDate, assigned_at AS occurredAt
+          FROM tasks
+          WHERE child_id = ?
+          ORDER BY assigned_at DESC, task_id DESC
+        `).all(userId);
+
+        // Calendar dates are evaluated on the server: today through three days ahead.
+        const reminders = db.prepare(`
+          SELECT 'due_date_reminder' AS type, task_id AS taskId, title AS taskTitle,
+                 due_date AS dueDate
+          FROM tasks
+          WHERE child_id = ? AND status = 'pending'
+            AND due_date BETWEEN date('now', 'localtime') AND date('now', 'localtime', '+3 days')
+          ORDER BY due_date ASC, task_id ASC
+        `).all(userId);
+        return res.json([...reminders, ...assignments]);
+      }
+
+      // Only the original assigner sees completion, and only while linked to the child.
+      const completions = db.prepare(`
+        SELECT 'task_completed' AS type, t.task_id AS taskId,
+               t.title AS taskTitle, t.due_date AS dueDate,
+               t.completed_at AS occurredAt, u.name AS childName
+        FROM tasks t
+        JOIN users u ON u.id = t.child_id
+        WHERE t.assigned_by = ? AND t.status = 'completed' AND t.completed_at IS NOT NULL
+          AND EXISTS (
+            SELECT 1 FROM relations r
+            WHERE r.child_id = t.child_id AND r.related_user_id = t.assigned_by
+              AND r.relation_type = ?
+          )
+        ORDER BY t.completed_at DESC, t.task_id DESC
+      `).all(userId, req.user.role);
+      return res.json(completions);
+    } catch (error) {
+      console.error('Notification listing failed:', error);
+      return res.status(500).json({ error: 'Could not retrieve notifications.' });
+    }
+  }
+);
+
 // Belirtilen tarih aralığında çocuğun etkinliklerini listele
 app.get(
   '/api/children/:childId/events',
