@@ -1234,16 +1234,18 @@ app.get(
 
       const documents = db.prepare(`
         SELECT
-          id,
-          child_id AS childId,
-          uploaded_by AS uploadedBy,
-          original_name AS originalName,
-          mime_type AS mimeType,
-          file_size AS fileSize,
-          uploaded_at AS uploadedAt
-        FROM documents
-        WHERE child_id = ?
-        ORDER BY uploaded_at DESC, id DESC
+        d.id,
+        d.child_id AS childId,
+        d.uploaded_by AS uploadedBy,
+        u.name AS uploadedByName,
+        d.original_name AS originalName,
+        d.mime_type AS mimeType,
+        d.file_size AS fileSize,
+        d.uploaded_at AS uploadedAt
+      FROM documents d
+      LEFT JOIN users u ON u.id = d.uploaded_by
+      WHERE d.child_id = ?
+      ORDER BY d.uploaded_at DESC, d.id DESC
       `).all(childId);
 
       return res.status(200).json(documents);
