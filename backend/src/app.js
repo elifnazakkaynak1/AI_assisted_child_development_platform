@@ -694,19 +694,39 @@ app.put(
 
     const nextDate = rawDate ?? existing.observation_date;
 
-    db.prepare(`
-      UPDATE observations
-      SET
-        observation_date = ?,
-        content = ?,
-        is_edited = 1,
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(
-      nextDate,
-      rawContent.trim(),
-      existing.id
-    );
+    const saveEditWithHistory = db.transaction(() => {
+      db.prepare(`
+        INSERT INTO observation_history (
+          observation_id,
+          previous_date,
+          previous_content,
+          edited_by
+        )
+        VALUES (?, ?, ?, ?)
+      `).run(
+        existing.id,
+        existing.observation_date,
+        existing.content,
+        req.user.id
+      );
+
+      db.prepare(`
+        UPDATE observations
+        SET
+          observation_date = ?,
+          content = ?,
+          is_edited = 1,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(
+        nextDate,
+        rawContent.trim(),
+        existing.id
+      );
+    });
+
+    saveEditWithHistory();
+
 
     const updated = db.prepare(`
       SELECT
@@ -729,6 +749,55 @@ app.put(
   }
 );
 
+app.get(
+  '/api/observations/:id/history',
+  authenticateToken,
+  authorizeRoles('parent', 'specialist'),
+  (req, res, next) => {
+    const observationId = Number(req.params.id);
+
+    if (!Number.isInteger(observationId) || observationId < 1) {
+      return res.status(400).json({
+        error: 'Invalid observation ID.'
+      });
+    }
+
+    const existing = db.prepare(
+      'SELECT id, child_id FROM observations WHERE id = ?'
+    ).get(observationId);
+
+    if (!existing) {
+      return res.status(404).json({
+        error: 'Observation not found.'
+      });
+    }
+
+    req.params.childId = String(existing.child_id);
+    return next();
+  },
+  requireChildAccess,
+  (req, res) => {
+    const observationId = Number(req.params.id);
+
+    const history = db.prepare(`
+      SELECT
+        h.id,
+        h.observation_id,
+        h.previous_date,
+        h.previous_content,
+        h.edited_by,
+        u.name AS editor_name,
+        u.type AS editor_type,
+        h.edited_at
+      FROM observation_history h
+      JOIN users u ON u.id = h.edited_by
+      WHERE h.observation_id = ?
+      ORDER BY h.edited_at DESC, h.id DESC
+    `).all(observationId);
+
+    return res.status(200).json(history);
+  }
+);
 
 app.get('/api/children',
   authenticateToken,

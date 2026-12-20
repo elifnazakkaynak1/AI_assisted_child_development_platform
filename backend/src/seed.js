@@ -3,12 +3,15 @@
 const db = require('./db');
 const bcrypt = require('bcryptjs'); 
 
+db.exec('DROP TABLE IF EXISTS observation_history');
+db.exec('DROP TABLE IF EXISTS ai_feedback');
+db.exec('DROP TABLE IF EXISTS observations');
 db.exec('DROP TABLE IF EXISTS documents');
 db.exec('DROP TABLE IF EXISTS tasks');
 db.exec('DROP TABLE IF EXISTS events');
-db.exec('DROP TABLE IF EXISTS relations');         //veritabanı temizle
+db.exec('DROP TABLE IF EXISTS relations');
 db.exec('DROP TABLE IF EXISTS users');
-db.exec('DROP TABLE IF EXISTS observations');
+
   
 
 // Veritabanı tablolarını oluştur

@@ -90,6 +90,17 @@ db.exec(`
     FOREIGN KEY (specialist_id) REFERENCES users(id)
   );
 
+  CREATE TABLE IF NOT EXISTS observation_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    observation_id INTEGER NOT NULL,
+    previous_date TEXT NOT NULL,
+    previous_content TEXT NOT NULL,
+    edited_by INTEGER NOT NULL,
+    edited_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (observation_id) REFERENCES observations(id) ON DELETE CASCADE,
+    FOREIGN KEY (edited_by) REFERENCES users(id)
+  );
 
   CREATE TABLE IF NOT EXISTS documents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
