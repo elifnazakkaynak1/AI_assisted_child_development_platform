@@ -150,7 +150,7 @@ decision-making without making decisions itself.
 
 ## 5. Verification and Traceability
 
-Branch coverage of the backend (Jest, `npx jest --coverage`): **79.1%** (target: at least 60%). Statements 86.02%, functions 87.75%, lines 86.13% (measured on 2026-12-20).
+Branch coverage of the backend (Jest, `npx jest --coverage`): **79.5%** (target: at least 60%). Statements 85.92%, functions 88.88%, lines 85.78%. All 122 Jest tests (12 suites) and all 13 Playwright end-to-end tests pass (measured on 2026-12-20 on the final main branch).
 
 Every module has at least one end-to-end test (Playwright, `tests/`) and backend tests (Jest + Supertest, `backend/tests/`). AI is always run in mock mode in tests.
 
