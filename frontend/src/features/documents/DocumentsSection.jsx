@@ -225,6 +225,9 @@ export default function DocumentsSection({ childId, token }) {
             <thead>
               <tr style={{ borderBottom: '1px solid #dce6e0', color: '#134e4a' }}>
                 <th style={{ padding: '12px 8px' }}>Belge Adı</th>
+                <th style={{ padding: '12px 8px' }}>Tür</th>
+                <th style={{ padding: '12px 8px' }}>Yükleyen</th>
+                <th style={{ padding: '12px 8px' }}>Tarih</th>
                 <th style={{ padding: '12px 8px' }}>Boyut</th>
                 <th style={{ padding: '12px 8px' }}>İşlemler</th>
               </tr>
@@ -235,6 +238,21 @@ export default function DocumentsSection({ childId, token }) {
                   <td style={{ padding: '12px 8px', overflowWrap: 'anywhere' }}>
                     {doc.originalName}
                   </td>
+                  <td style={{ padding: '12px 8px' }}>
+                      {doc.mimeType === 'application/pdf'
+                        ? 'PDF'
+                        : doc.mimeType?.split('/')[1]?.toUpperCase() || '—'}
+                    </td>
+
+                    <td style={{ padding: '12px 8px' }}>
+                      {doc.uploadedByName || '—'}
+                    </td>
+
+                    <td style={{ padding: '12px 8px', whiteSpace: 'nowrap' }}>
+                      {doc.uploadedAt
+                        ? `${doc.uploadedAt.slice(8, 10)}.${doc.uploadedAt.slice(5, 7)}.${doc.uploadedAt.slice(0, 4)}`
+                        : '—'}
+                    </td>
                   <td style={{ padding: '12px 8px', whiteSpace: 'nowrap' }}>
                     {(doc.fileSize / 1024).toFixed(1)} KB
                   </td>
