@@ -51,6 +51,11 @@ export default function ObservationsSection({ childId, token, user }) {
   const [editError, setEditError] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
 
+  const [openHistoryId, setOpenHistoryId] = useState(null);
+  const [historyByObsId, setHistoryByObsId] = useState({});
+  const [loadingHistoryId, setLoadingHistoryId] = useState(null);
+  const [historyError, setHistoryError] = useState('');
+
   const role = user?.role;
   const isSpecialist = role === 'specialist';
   const isAllowedRole = role === 'parent' || isSpecialist;
@@ -220,11 +225,50 @@ export default function ObservationsSection({ childId, token, user }) {
       setObservations((prev) =>
         prev.map((item) => (item.id === observationId ? data : item))
       );
+
+      setHistoryByObsId((prev) => {
+        const next = { ...prev };
+        delete next[observationId];
+        return next;
+      });
+
       cancelEditing();
     } catch (err) {
       setEditError(err.message || 'Gözlem güncellenemedi.');
     } finally {
       setSavingEdit(false);
+    }
+  }
+
+  async function handleToggleHistory(observationId) {
+    if (openHistoryId === observationId) {
+      setOpenHistoryId(null);
+      setHistoryError('');
+      return;
+    }
+
+    setOpenHistoryId(observationId);
+    setHistoryError('');
+    setLoadingHistoryId(observationId);
+
+    try {
+      const response = await fetch(`/api/observations/${observationId}/history`, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.error || `Düzenleme geçmişi alınamadı (HTTP ${response.status}).`);
+      }
+
+      setHistoryByObsId((prev) => ({ ...prev, [observationId]: data }));
+    } catch (err) {
+      setHistoryError(err.message || 'Düzenleme geçmişi yüklenemedi.');
+    } finally {
+      setLoadingHistoryId(null);
     }
   }
 
@@ -437,7 +481,7 @@ export default function ObservationsSection({ childId, token, user }) {
                           fontWeight: 600
                         }}
                       >
-                        edited
+                        Düzenlenmiş
                       </span>
                     )}
                   </div>
@@ -546,6 +590,86 @@ export default function ObservationsSection({ childId, token, user }) {
                         >
                           Düzenle
                         </button>
+                      </div>
+                    )}
+
+                    {Boolean(obs.is_edited) && (
+                      <div style={{ marginTop: '10px' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleHistory(obs.id)}
+                          style={{
+                            padding: '5px 12px',
+                            border: '1px solid #d6d3d1',
+                            borderRadius: '7px',
+                            backgroundColor: '#ffffff',
+                            color: '#344941',
+                            fontWeight: 600,
+                            fontSize: '0.84rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {openHistoryId === obs.id ? 'Geçmişi Gizle' : 'Düzenleme Geçmişi'}
+                        </button>
+                      </div>
+                    )}
+
+                    {openHistoryId === obs.id && (
+                      <div
+                        data-testid={`observation-history-${obs.id}`}
+                        style={{
+                          marginTop: '12px',
+                          padding: '12px 14px',
+                          backgroundColor: '#f5f5f4',
+                          border: '1px solid #e7e5e4',
+                          borderRadius: '8px'
+                        }}
+                      >
+                        <strong
+                          style={{
+                            display: 'block',
+                            fontSize: '0.88rem',
+                            color: '#134e4a',
+                            marginBottom: '8px'
+                          }}
+                        >
+                          Düzenleme Geçmişi
+                        </strong>
+
+                        {loadingHistoryId === obs.id && (
+                          <p style={{ margin: 0, fontSize: '0.86rem', color: '#57534e' }}>
+                            Geçmiş yükleniyor...
+                          </p>
+                        )}
+
+                        {historyError && (
+                          <p role="alert" style={{ margin: 0, fontSize: '0.86rem', color: '#991b1b' }}>
+                            {historyError}
+                          </p>
+                        )}
+
+                        {!loadingHistoryId && !historyError && (historyByObsId[obs.id]?.length ?? 0) === 0 && (
+                          <p style={{ margin: 0, fontSize: '0.86rem', color: '#57534e' }}>
+                            Geçmiş kaydı bulunamadı.
+                          </p>
+                        )}
+
+                        {!loadingHistoryId && !historyError && (historyByObsId[obs.id]?.length ?? 0) > 0 && (
+                          <ul style={{ margin: 0, paddingLeft: '18px', display: 'grid', gap: '8px' }}>
+                            {historyByObsId[obs.id].map((entry) => (
+                              <li key={entry.id} style={{ fontSize: '0.86rem', color: '#292524' }}>
+                                <div>
+                                  <strong>{entry.editor_name}</strong> ·{' '}
+                                  <span>{entry.edited_at}</span> ·{' '}
+                                  <span>Tarih: {formatDisplayDate(entry.previous_date)}</span>
+                                </div>
+                                <div style={{ color: '#57534e', marginTop: '2px' }}>
+                                  Eski içerik: {entry.previous_content}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
                     )}
                   </>
