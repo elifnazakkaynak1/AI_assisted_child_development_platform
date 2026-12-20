@@ -1,5 +1,6 @@
 
 import { useEffect, useRef, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_TYPES = [
@@ -10,7 +11,97 @@ const ALLOWED_TYPES = [
   'image/webp'
 ];
 
+function SharingEditor({ childId, token, doc, onClose, onSaved, buttonStyle }) {
+  const [specialists, setSpecialists] = useState(null);
+  const [selected, setSelected] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const editorRef = useRef(null);
+  const url = `/api/documents/${childId}/${doc.id}/sharing`;
+
+  useEffect(() => {
+    editorRef.current?.scrollIntoView({ block: 'nearest' });
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal
+        });
+        if (!response.ok) throw new Error('Paylaşım ayarları alınamadı.');
+        const data = await response.json();
+        setSpecialists(data.specialists);
+        setSelected(data.specialists.filter(s => s.shared).map(s => s.id));
+      } catch (err) {
+        if (!controller.signal.aborted) setError('Paylaşım ayarları alınamadı.');
+      }
+    }
+    load();
+    return () => controller.abort();
+  }, [url, token]);
+
+  async function save(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      const response = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ specialistIds: selected })
+      });
+      if (!response.ok) throw new Error('Paylaşım kaydedilemedi. Bağlı uzmanları kontrol edip tekrar deneyin.');
+      onSaved();
+    } catch (err) {
+      setError(err.message || 'Paylaşım kaydedilemedi.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form ref={editorRef} onSubmit={save} style={{ padding: '16px', marginTop: '16px', backgroundColor: '#f0f7f4', border: '1px solid #dce6e0', borderRadius: '10px' }}>
+      <h3 style={{ marginTop: 0, color: '#134e4a', fontSize: '1rem', overflowWrap: 'anywhere' }}>
+        Belge paylaşımı: {doc.originalName}
+      </h3>
+      <p style={{ color: '#57534e' }}>Bu belgeyi görebilecek uzmanları seçin. Seçim yapmazsanız belge yalnızca ebeveynlere görünür.</p>
+      {error && <p role="alert" style={{ color: '#b42318' }}>{error}</p>}
+      {specialists === null ? (
+        !error && <p role="status">Paylaşım ayarları yükleniyor...</p>
+      ) : specialists.length === 0 ? (
+        <p>Bu çocuğa bağlı uzman bulunmuyor.</p>
+      ) : (
+        <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: '0 0 16px' }}>
+          <legend style={{ fontWeight: 600, color: '#344941', marginBottom: '8px' }}>Bağlı uzmanlar</legend>
+          {specialists.map(s => (
+            <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '8px 0', color: '#344941' }}>
+              <input type="checkbox" checked={selected.includes(s.id)}
+                onChange={event => setSelected(ids => event.target.checked ? [...ids, s.id] : ids.filter(id => id !== s.id))} />
+              <span>{s.name}{s.type === 'teacher' ? ' (Öğretmen)' : s.type === 'psychologist' ? ' (Psikolog)' : ''}<small style={{ display: 'block', color: '#57534e' }}>{s.email}</small></span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+        <button type="submit" disabled={saving || specialists === null} style={{ ...buttonStyle, opacity: saving || specialists === null ? 0.6 : 1 }}>
+          {saving ? 'Kaydediliyor...' : 'Paylaşımı Kaydet'}
+        </button>
+        <button type="button" onClick={onClose} disabled={saving}
+          style={{ ...buttonStyle, backgroundColor: '#fff', color: '#115e59', border: '1px solid #115e59' }}>
+          Vazgeç
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export default function DocumentsSection({ childId, token }) {
+  const { user } = useAuth();
+  const canShare = user?.role === 'parent';
+  const [sharingDocument, setSharingDocument] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -185,6 +276,9 @@ export default function DocumentsSection({ childId, token }) {
         PDF veya görsel dosyası yükleyebilir, belgeleri görüntüleyebilir
         ve indirebilirsiniz.
       </p>
+      {canShare && (
+        <p style={{ color: '#57534e' }}>Yeni yüklediğiniz belgeleri uzmanlarla paylaşmak için ilgili belgenin paylaşım ayarlarını düzenleyin.</p>
+      )}
 
       <form
         onSubmit={handleUpload}
@@ -257,7 +351,7 @@ export default function DocumentsSection({ childId, token }) {
                     {(doc.fileSize / 1024).toFixed(1)} KB
                   </td>
                   <td style={{ padding: '12px 8px' }}>
-                    <div style={{ display: 'flex', gap: '14px' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px' }}>
                       <button
                         type="button"
                         onClick={() => handleDocument(doc, true)}
@@ -272,6 +366,15 @@ export default function DocumentsSection({ childId, token }) {
                       >
                         İndir
                       </button>
+                      {canShare && (
+                        <button
+                          type="button"
+                          onClick={() => { setSuccess(''); setSharingDocument(doc); }}
+                          style={{ border: 'none', background: 'none', color: '#115e59', cursor: 'pointer', padding: 0 }}
+                        >
+                          Paylaşımı düzenle
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -279,6 +382,16 @@ export default function DocumentsSection({ childId, token }) {
             </tbody>
           </table>
         </div>
+      )}
+      {canShare && sharingDocument && (
+        <SharingEditor key={`${childId}-${sharingDocument.id}`} childId={childId} token={token}
+          doc={sharingDocument} buttonStyle={buttonStyle}
+          onClose={() => setSharingDocument(null)}
+          onSaved={() => {
+            setSharingDocument(null);
+            setSuccess('Belge paylaşımı kaydedildi.');
+          }}
+        />
       )}
     </section>
   );

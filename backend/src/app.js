@@ -14,6 +14,7 @@ const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const documentUploadDir = path.resolve(process.env.DOCUMENT_UPLOAD_DIR || path.join(__dirname, '..', 'uploads'));
 
 const app = express(); //app adında bir uygulama nesnesi oluşturuyoruz.
 app.use(express.json()); //json formatında gelen verileri okuyabilmek için express.json() middleware'ini kullanıyoruz.
@@ -126,9 +127,22 @@ app.delete('/api/specialists/:id',
     if(!Number.isInteger(specialistId) || specialistId < 1 || !Number.isInteger(childId) || childId < 1) {
       return res.status(400).json({ error: 'Invalid specialist ID or child ID.' });
     }
+    // Sharing revocation must be authorized for the query's actual child.
+    if (!db.prepare("SELECT 1 FROM relations WHERE child_id = ? AND related_user_id = ? AND relation_type = 'parent'").get(childId, req.user.id)) {
+      return res.status(403).json({ error: 'No permission for this action.' });
+    }
 
-    const result = db.prepare('DELETE FROM relations WHERE child_id = ? AND related_user_id = ? AND relation_type = ?')
-      .run(childId, specialistId, 'specialist');
+    const result = db.transaction(() => {
+      const removed = db.prepare('DELETE FROM relations WHERE child_id = ? AND related_user_id = ? AND relation_type = ?')
+        .run(childId, specialistId, 'specialist');
+      if (removed.changes) {
+        db.prepare(`
+          DELETE FROM document_shares WHERE specialist_id = ?
+          AND document_id IN (SELECT id FROM documents WHERE child_id = ?)
+        `).run(specialistId, childId);
+      }
+      return removed;
+    })();
 
       if (result.changes === 0) {
         return res.status(404).json({ error: 'Specialist not linked to this child.' });
@@ -1322,7 +1336,7 @@ app.post(
     }
 
     const childId = Number(req.params.childId);
-    const uploadDir = path.join(__dirname, '..', 'uploads');
+    const uploadDir = documentUploadDir;
 
     // Kullanıcının verdiği dosya adını sunucu yolu olarak kullanma
     const originalName = req.file.originalname
@@ -1343,27 +1357,32 @@ app.post(
         { flag: 'wx' }
       );
 
-      const result = db.prepare(`
-        INSERT INTO documents (
-          child_id,
-          uploaded_by,
-          original_name,
-          stored_name,
-          mime_type,
-          file_size
-        )
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run(
-        childId,
-        req.user.id,
-        originalName,
-        storedName,
-        detectedType.mime,
-        req.file.size
-      );
+      const documentId = db.transaction(() => {
+        // Recheck access after asynchronous disk operations.
+        if (!db.prepare('SELECT 1 FROM relations WHERE child_id = ? AND related_user_id = ?').get(childId, req.user.id)) {
+          return null;
+        }
+        const result = db.prepare(`
+          INSERT INTO documents (
+            child_id, uploaded_by, original_name, stored_name, mime_type, file_size
+          )
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).run(childId, req.user.id, originalName, storedName, detectedType.mime, req.file.size);
+        const id = Number(result.lastInsertRowid);
+        // Specialist sees their own upload until the parent changes sharing.
+        if (req.user.role === 'specialist') {
+          db.prepare('INSERT INTO document_shares (document_id, specialist_id) VALUES (?, ?)').run(id, req.user.id);
+        }
+        return id;
+      })();
+
+      if (documentId === null) {
+        await fs.promises.unlink(storedPath).catch(() => {});
+        return res.status(403).json({ error: 'No permission for this action.' });
+      }
 
       return res.status(201).json({
-        id: Number(result.lastInsertRowid),
+        id: documentId,
         childId,
         uploadedBy: req.user.id,
         originalName,
@@ -1408,10 +1427,13 @@ app.get(
       FROM documents d
       LEFT JOIN users u ON u.id = d.uploaded_by
       WHERE d.child_id = ?
+      AND (? = 'parent' OR EXISTS (
+        SELECT 1 FROM document_shares ds WHERE ds.document_id = d.id AND ds.specialist_id = ?
+      ))
       ORDER BY d.uploaded_at DESC, d.id DESC
-      `).all(childId);
+      `).all(childId, req.user.role, req.user.id);
 
-      return res.status(200).json(documents);
+      return res.set('Cache-Control', 'no-store').status(200).json(documents);
     } catch (error) {
       console.error('Document listing failed:', error);
       return res.status(500).json({
@@ -1450,6 +1472,11 @@ app.get(
         });
       }
 
+      if (req.user.role === 'specialist' &&
+          !db.prepare('SELECT 1 FROM document_shares WHERE document_id = ? AND specialist_id = ?').get(documentId, req.user.id)) {
+        return res.status(403).json({ error: 'No permission for this document.' });
+      }
+
       // Veritabanındaki dosya adı klasör dışına çıkamamalı
       if (
         path.basename(document.stored_name) !== document.stored_name ||
@@ -1461,13 +1488,9 @@ app.get(
         });
       }
 
-      const filePath = path.join(
-        __dirname,
-        '..',
-        'uploads',
-        document.stored_name
-      );
+      const filePath = path.join(documentUploadDir, document.stored_name);
 
+      res.set('Cache-Control', 'no-store');
       return res.download(
         filePath,
         document.original_name,
@@ -1491,6 +1514,61 @@ app.get(
         error: 'Could not retrieve document.'
       });
     }
+  }
+);
+
+// G3-97: only a linked parent may manage document sharing.
+function requireDocumentForSharing(req, res, next) {
+  const documentId = Number(req.params.documentId);
+  if (!Number.isSafeInteger(documentId) || documentId < 1) {
+    return res.status(400).json({ error: 'Invalid document ID.' });
+  }
+  const document = db.prepare('SELECT id FROM documents WHERE id = ? AND child_id = ?')
+    .get(documentId, Number(req.params.childId));
+  if (!document) return res.status(404).json({ error: 'Document not found.' });
+  next();
+}
+
+app.get('/api/documents/:childId/:documentId/sharing',
+  authenticateToken, authorizeRoles('parent'), requireChildAccess, requireDocumentForSharing,
+  (req, res) => {
+    const specialists = db.prepare(`
+      SELECT u.id, u.name, u.type, u.email, CASE WHEN ds.document_id IS NULL THEN 0 ELSE 1 END AS shared
+      FROM relations r
+      JOIN users u ON u.id = r.related_user_id AND u.role = 'specialist'
+      LEFT JOIN document_shares ds ON ds.specialist_id = u.id AND ds.document_id = ?
+      WHERE r.child_id = ? AND r.relation_type = 'specialist'
+      ORDER BY u.name, u.id
+    `).all(Number(req.params.documentId), Number(req.params.childId));
+    return res.set('Cache-Control', 'no-store').json({
+      specialists: specialists.map(s => ({ ...s, shared: Boolean(s.shared) }))
+    });
+  }
+);
+
+app.put('/api/documents/:childId/:documentId/sharing',
+  authenticateToken, authorizeRoles('parent'), requireChildAccess, requireDocumentForSharing,
+  (req, res) => {
+    const { specialistIds } = req.body || {};
+    if (!Array.isArray(specialistIds) || specialistIds.some(id => !Number.isSafeInteger(id) || id < 1)
+        || new Set(specialistIds).size !== specialistIds.length) {
+      return res.status(400).json({ error: 'Invalid specialist list.' });
+    }
+    const childId = Number(req.params.childId);
+    const documentId = Number(req.params.documentId);
+    const linked = new Set(db.prepare(`
+      SELECT u.id FROM relations r JOIN users u ON u.id = r.related_user_id
+      WHERE r.child_id = ? AND r.relation_type = 'specialist' AND u.role = 'specialist'
+    `).all(childId).map(u => u.id));
+    if (specialistIds.some(id => !linked.has(id))) {
+      return res.status(400).json({ error: 'Only specialists linked to this child can be selected.' });
+    }
+    db.transaction(() => {
+      db.prepare('DELETE FROM document_shares WHERE document_id = ?').run(documentId);
+      const insert = db.prepare('INSERT INTO document_shares (document_id, specialist_id) VALUES (?, ?)');
+      for (const id of specialistIds) insert.run(documentId, id);
+    })();
+    return res.json({ specialistIds });
   }
 );
 
