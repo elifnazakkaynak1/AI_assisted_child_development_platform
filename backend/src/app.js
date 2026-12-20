@@ -174,7 +174,7 @@ app.post(
   requireChildAccess,
   (req, res) => {
     const childId = Number(req.params.childId);
-    const { title, description, area, dueDate, requiresParentApproval = false } = req.body ?? {};
+    const { title, description, area, dueDate, requiresParentApproval = false, recurrence } = req.body ?? {};
 
     // Görev için izin verilen gelişim alanları
     const validAreas = [
@@ -205,51 +205,74 @@ app.post(
       });
     }
 
+    // G3-70: repeat on selected weekdays for a finite number of weeks.
+    // The supplied date starts the first seven-day period; dates before it are excluded.
+    let dueDates = [dueDate];
+    let recurrenceRule = null;
+    if (recurrence !== undefined) {
+      if (
+        !recurrence || typeof recurrence !== 'object' || Array.isArray(recurrence) ||
+        !Array.isArray(recurrence.days) || recurrence.days.length < 1 ||
+        recurrence.days.length > 7 ||
+        !recurrence.days.every(day => Number.isInteger(day) && day >= 1 && day <= 7) ||
+        new Set(recurrence.days).size !== recurrence.days.length ||
+        !Number.isInteger(recurrence.weeks) || recurrence.weeks < 1 || recurrence.weeks > 12
+      ) {
+        return res.status(400).json({ error: 'Invalid recurrence: select weekdays and 1–12 weeks.' });
+      }
+
+      const days = [...recurrence.days].sort((a, b) => a - b);
+      const date = new Date(dueDate + 'T00:00:00.000Z');
+      dueDates = [];
+      for (let offset = 0; offset < recurrence.weeks * 7; offset++) {
+        const weekday = date.getUTCDay() || 7; // Monday = 1, Sunday = 7
+        if (days.includes(weekday)) {
+          const iso = date.toISOString().slice(0, 10);
+          if (!isValidDate(iso)) {
+            return res.status(400).json({ error: 'Invalid recurrence date range.' });
+          }
+          dueDates.push(iso);
+        }
+        date.setUTCDate(date.getUTCDate() + 1);
+      }
+
+      recurrenceRule = JSON.stringify({
+        frequency: 'weekly',
+        startDate: dueDate,
+        days,
+        weeks: recurrence.weeks
+      });
+    }
+
     try {
-      // Görevi veritabanına kaydet
-      // Görevi atayan kişi giriş yapan kullanıcıdır
-      const result = db.prepare(`
+      const insert = db.prepare(`
         INSERT INTO tasks (
-          child_id,
-          assigned_by,
-          title,
-          description,
-          area,
-          due_date, requires_parent_approval
+          child_id, assigned_by, title, description, area,
+          due_date, requires_parent_approval, recurrence_rule
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        childId,
-        req.user.id,
-        title.trim(),
-        typeof description === 'string'
-          ? description.trim() || null
-          : null,
-        area,
-        dueDate, Number(requiresParentApproval)
-      );
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const select = db.prepare('SELECT * FROM tasks WHERE task_id = ?');
 
-      // Oluşturulan görevi veritabanından getir
-      const task = db.prepare(`
-        SELECT
-          task_id,
-          child_id,
-          assigned_by,
-          title,
-          description,
+      // Create every occurrence atomically; each can be completed independently.
+      const tasks = db.transaction(() => dueDates.map(date => {
+        const result = insert.run(
+          childId,
+          req.user.id,
+          title.trim(),
+          typeof description === 'string' ? description.trim() || null : null,
           area,
-          due_date,
-          status,
-          assigned_at,
-          completed_at, requires_parent_approval
-        FROM tasks
-        WHERE task_id = ?
-      `).get(result.lastInsertRowid);
+          date,
+          Number(requiresParentApproval),
+          recurrenceRule
+        );
+        return select.get(result.lastInsertRowid);
+      }))();
 
-      // Başarılı görev oluşturma yanıtını gönder
       return res.status(201).json({
         message: 'Task assigned successfully.',
-        task
+        task: tasks[0],
+        ...(recurrenceRule ? { tasks, createdCount: tasks.length } : {})
       });
     } catch (error) {
       // Veritabanı işlemi başarısız olursa hata döndür
@@ -296,7 +319,7 @@ app.get(
           due_date,
           status,
           assigned_at,
-          completed_at, requires_parent_approval
+          completed_at, requires_parent_approval, recurrence_rule
         FROM tasks
         WHERE child_id = ?
           AND (? != 'specialist' OR assigned_by = ?)
@@ -366,7 +389,7 @@ app.patch(
           due_date,
           status,
           assigned_at,
-          completed_at, requires_parent_approval
+          completed_at, requires_parent_approval, recurrence_rule
         FROM tasks
         WHERE task_id = ? AND child_id = ?
       `).get(taskId, childId);
