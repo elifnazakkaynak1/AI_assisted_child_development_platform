@@ -71,16 +71,22 @@ test.describe('M7 - Weekly statistics', () => {
     });
   });
 
-  test('invalid date shows a validation message', async ({ page }) => {
+    test('invalid date shows a validation message', async ({ page }) => {
     await login(page, 'parent@example.com');
     const stats = statisticsSection(page);
     await expect(stats).toBeVisible();
 
-    const dateInput = stats.getByLabel('İstatistik tarihi');
-    await dateInput.fill('31.02.2026'); // takvimde olmayan tarih
-    await dateInput.blur();
+    // İlk istatistik yüklemesi bitmeden yazarsak sayfa değeri sıfırlayabilir; önce yüklenmesini bekle
+    await expect(stats.getByText('Hafta:')).toBeVisible();
 
-    await expect(stats.getByRole('alert')).toContainText('Geçerli bir tarih girin (GG.AA.YYYY).');
+    const dateInput = stats.getByLabel('İstatistik tarihi');
+
+    // Yük altında sayfa alanı sıfırlarsa yazmayı baştan dene
+    await expect(async () => {
+      await dateInput.fill('31.02.2026'); // takvimde olmayan tarih
+      await dateInput.blur();
+      await expect(stats.getByRole('alert')).toContainText('Geçerli bir tarih girin (GG.AA.YYYY).', { timeout: 1000 });
+    }).toPass({ timeout: 10000 });
   });
 
   test('statistics are parent-only: specialist and child cannot read them', async ({ page, request }) => {
