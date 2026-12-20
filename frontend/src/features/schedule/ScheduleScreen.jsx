@@ -1,5 +1,3 @@
-
-
 import { useEffect, useState } from 'react';
 import './ScheduleScreen.css';
 
@@ -47,6 +45,12 @@ function ScheduleScreen({ childId, token, refreshKey = 0 }) {
     () => getMonday(new Date())
   );
 
+  // Haftalık görünüm varsayılan kalır; aylık görünüm aynı ekranda açılır.
+  const [viewMode, setViewMode] = useState('week');
+  const [monthStart, setMonthStart] = useState(
+    () => new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+  );
+
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -55,8 +59,9 @@ function ScheduleScreen({ childId, token, refreshKey = 0 }) {
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekEnd.getDate() + 6);
 
-  const from = formatDate(weekStart);
-  const to = formatDate(weekEnd);
+  const monthEnd = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0);
+  const from = formatDate(viewMode === 'month' ? monthStart : weekStart);
+  const to = formatDate(viewMode === 'month' ? monthEnd : weekEnd);
 
   const hasValidSelection =
     Boolean(token) &&
@@ -141,32 +146,79 @@ function ScheduleScreen({ childId, token, refreshKey = 0 }) {
     });
   }
 
-  const todayKey = formatDate(new Date());
-  const isCurrentWeek = todayKey >= from && todayKey <= to;
+  function changeMonth(amount) {
+    setMonthStart(previous => new Date(
+      previous.getFullYear(), previous.getMonth() + amount, 1
+    ));
+  }
+
+  function openWeek(date) {
+    setWeekStart(getMonday(date));
+    setViewMode('week');
+  }
+
+  const today = new Date();
+  const todayKey = formatDate(today);
+  const isCurrentWeek = todayKey >= formatDate(weekStart) && todayKey <= formatDate(weekEnd);
+  const isCurrentMonth =
+    monthStart.getFullYear() === today.getFullYear() &&
+    monthStart.getMonth() === today.getMonth();
+
+  // Pazartesiden başlayan tam haftalık satırlara yerleştirilmiş ay günleri.
+  const leadingDays = (monthStart.getDay() + 6) % 7;
+  const cellCount = Math.ceil((leadingDays + monthEnd.getDate()) / 7) * 7;
+  const monthCells = Array.from({ length: cellCount }, (_, index) => {
+    const dayNumber = index - leadingDays + 1;
+    return dayNumber < 1 || dayNumber > monthEnd.getDate()
+      ? null
+      : new Date(monthStart.getFullYear(), monthStart.getMonth(), dayNumber);
+  });
 
   return (
-    <section className="schedule-view" aria-label="Haftalık program">
+    <section
+      className="schedule-view"
+      aria-label={viewMode === 'month' ? 'Aylık takvim' : 'Haftalık program'}
+    >
       <header className="schedule-header">
         <div className="schedule-heading">
           <span className="schedule-eyebrow">
-            HAFTALIK GÖRÜNÜM
+            {viewMode === 'month' ? 'AYLIK GÖRÜNÜM' : 'HAFTALIK GÖRÜNÜM'}
           </span>
 
-          <h2>Haftalık program</h2>
+          <h2>{viewMode === 'month' ? 'Aylık takvim' : 'Haftalık program'}</h2>
 
           <p>
-            Çocuğun haftalık etkinliklerini ve
-            planlanan saatlerini görüntüleyin.
+            Çocuğun etkinliklerini ve planlanan saatlerini görüntüleyin.
           </p>
+        </div>
+
+        <div className="schedule-view-toggle" role="group" aria-label="Takvim görünümü">
+          <button
+            type="button"
+            aria-pressed={viewMode === 'week'}
+            onClick={() => setViewMode('week')}
+          >
+            Haftalık
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'month'}
+            onClick={() => {
+              setMonthStart(new Date(weekStart.getFullYear(), weekStart.getMonth(), 1));
+              setViewMode('month');
+            }}
+          >
+            Aylık
+          </button>
         </div>
 
         <div className="schedule-navigation">
           <button
             type="button"
             className="schedule-arrow"
-            onClick={() => changeWeek(-1)}
-            aria-label="Önceki hafta"
-            title="Önceki hafta"
+            onClick={() => viewMode === 'month' ? changeMonth(-1) : changeWeek(-1)}
+            aria-label={viewMode === 'month' ? 'Önceki ay' : 'Önceki hafta'}
+            title={viewMode === 'month' ? 'Önceki ay' : 'Önceki hafta'}
           >
             ‹
           </button>
@@ -175,15 +227,17 @@ function ScheduleScreen({ childId, token, refreshKey = 0 }) {
             className="schedule-date-range"
             aria-live="polite"
           >
-            {formatWeekRange(weekStart, weekEnd)}
+            {viewMode === 'month'
+              ? monthStart.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' })
+              : formatWeekRange(weekStart, weekEnd)}
           </span>
 
           <button
             type="button"
             className="schedule-arrow"
-            onClick={() => changeWeek(1)}
-            aria-label="Sonraki hafta"
-            title="Sonraki hafta"
+            onClick={() => viewMode === 'month' ? changeMonth(1) : changeWeek(1)}
+            aria-label={viewMode === 'month' ? 'Sonraki ay' : 'Sonraki hafta'}
+            title={viewMode === 'month' ? 'Sonraki ay' : 'Sonraki hafta'}
           >
             ›
           </button>
@@ -191,10 +245,12 @@ function ScheduleScreen({ childId, token, refreshKey = 0 }) {
           <button
             type="button"
             className="schedule-today-button"
-            onClick={() => setWeekStart(getMonday(new Date()))}
-            disabled={isCurrentWeek}
+            onClick={() => viewMode === 'month'
+              ? setMonthStart(new Date(today.getFullYear(), today.getMonth(), 1))
+              : setWeekStart(getMonday(new Date()))}
+            disabled={viewMode === 'month' ? isCurrentMonth : isCurrentWeek}
           >
-            Bu hafta
+            {viewMode === 'month' ? 'Bu ay' : 'Bu hafta'}
           </button>
         </div>
       </header>
@@ -218,6 +274,40 @@ function ScheduleScreen({ childId, token, refreshKey = 0 }) {
       )}
 
       {hasValidSelection && !loading && !error && (
+        viewMode === 'month' ? (
+          <div className="schedule-month-scroll">
+            <div className="schedule-month-weekdays">
+              {weekdays.map(day => <span key={day}>{day}</span>)}
+            </div>
+            <div className="schedule-month-grid">
+              {monthCells.map((date, index) => {
+                if (!date) {
+                  return <div key={`blank-${index}`} className="schedule-month-blank" aria-hidden="true" />;
+                }
+
+                const dateKey = formatDate(date);
+                const dayEvents = events.filter(event => event.event_date === dateKey);
+
+                return (
+                  <button
+                    key={dateKey}
+                    type="button"
+                    className={`schedule-month-day${dateKey === todayKey ? ' schedule-month-today' : ''}`}
+                    onClick={() => openWeek(date)}
+                    aria-label={`${date.toLocaleDateString('tr-TR')} tarihinin haftasını aç`}
+                  >
+                    <span className="schedule-month-number">{date.getDate()}</span>
+                    {dayEvents.map(event => (
+                      <span className="schedule-month-event" key={event.id}>
+                        {event.title}
+                      </span>
+                    ))}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
         <>
           <div className="schedule-summary">
             <span className="schedule-summary-dot" />
@@ -300,6 +390,7 @@ function ScheduleScreen({ childId, token, refreshKey = 0 }) {
             </div>
           </div>
         </>
+        )
       )}
     </section>
   );
