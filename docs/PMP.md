@@ -142,7 +142,7 @@ All 28 tasks of the v0.1 scope (M1–M4) planned for Sprint 2 were completed and
 
 - **M5–M8 completed.** Specialist observations with the "edited" mark, document upload, list and download, weekly statistics (grouped by `due_date`), and the role-based AI summary: weekly summary API, summary page, source links, "AI-generated" label and helpful/incorrect feedback.
 - **End-to-end tests (Playwright) for every module:** login (M1), Flow 1 (M2), Flow 2 (M3, M4), Flow 3 (M5, M8), documents (M6) and weekly statistics (M7). The suite runs in CI together with the Jest + Supertest backend tests. The AI always runs in mock mode in tests and CI.
-- **Branch coverage:** 79.1% for the backend (Jest `--coverage`), above the 60% target; 86.0% statements, 87.8% functions. Measured on 20 December; the command is in the README.
+- **Branch coverage:** 79.5% for the backend (Jest `--coverage`), above the 60% target; 85.9% statements, 88.9% functions. All 122 Jest tests and all 13 Playwright tests pass. Measured on 20 December on the final main branch; the commands are in the README.
 - **Optional extensions (all merged):** monthly calendar view (G3-62), recurring tasks (G3-70), parent approval status (G3-71), due-date reminders and notifications (G3-72), observation edit history (G3-96), per-document sharing (G3-97) and AI task suggestions (G3-98). AI task suggestions are only suggestions: a human converts one into a task or dismisses it.
 - **Documents:** SRS and SDD updated to match the final code (relations table, observation, document and feedback tables, all API endpoints, extensions, test traceability); README rewritten and checked by installing the application from a fresh clone.
 - **Security clean-up:** an unauthenticated demo AI route was removed.
