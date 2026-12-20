@@ -7,12 +7,13 @@ const request = require('supertest');
 
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'g3-86-documents-'));
 process.env.DB_PATH = path.join(testDir, 'test.db');
+process.env.DOCUMENT_UPLOAD_DIR = path.join(testDir, 'uploads');
 process.env.JWT_SECRET = 'g3-86-test-secret';
 
 const db = require('../src/db');
 const app = require('../src/app');
 
-const uploadsDir = path.join(__dirname, '..', 'uploads');
+const uploadsDir = process.env.DOCUMENT_UPLOAD_DIR;
 const password = 'Test1234!';
 const passwordHash = bcrypt.hashSync(password, 4);
 
@@ -34,11 +35,11 @@ function createUser(name, email, role, type = null) {
   return Number(result.lastInsertRowid);
 }
 
-function linkChild(childId, userId) {
+function linkChild(childId, userId, relationType = 'parent') {
   db.prepare(`
     INSERT INTO relations (child_id, related_user_id, relation_type)
-    VALUES (?, ?, 'parent')
-  `).run(childId, userId);
+    VALUES (?, ?, ?)
+  `).run(childId, userId, relationType);
 }
 
 async function getToken(email) {
@@ -72,6 +73,12 @@ let otherChildId;
 let parentToken;
 let childToken;
 let unlinkedSpecialistToken;
+let unlinkedSpecialistId;
+let teacherId;
+let psychologistId;
+let teacherToken;
+let psychologistToken;
+let otherParentToken;
 
 beforeAll(async () => {
   const parentId = createUser(
@@ -86,24 +93,36 @@ beforeAll(async () => {
     'Other Child', 'm6-other-child@test.local', 'child'
   );
 
-  createUser(
+  unlinkedSpecialistId = createUser(
     'Unlinked Specialist',
     'm6-unlinked@test.local',
     'specialist',
     'teacher'
   );
+  teacherId = createUser('Teacher', 'm6-teacher@test.local', 'specialist', 'teacher');
+  psychologistId = createUser('Psychologist', 'm6-psychologist@test.local', 'specialist', 'psychologist');
+  const otherParentId = createUser('Other Parent', 'm6-other-parent@test.local', 'parent');
 
   linkChild(childId, parentId);
   linkChild(otherChildId, parentId);
+  linkChild(childId, teacherId, 'specialist');
+  linkChild(childId, psychologistId, 'specialist');
+  linkChild(otherChildId, otherParentId);
 
   [
     parentToken,
     childToken,
-    unlinkedSpecialistToken
+    unlinkedSpecialistToken,
+    teacherToken,
+    psychologistToken,
+    otherParentToken
   ] = await Promise.all([
     getToken('m6-parent@test.local'),
     getToken('m6-child@test.local'),
-    getToken('m6-unlinked@test.local')
+    getToken('m6-unlinked@test.local'),
+    getToken('m6-teacher@test.local'),
+    getToken('m6-psychologist@test.local'),
+    getToken('m6-other-parent@test.local')
   ]);
 });
 
@@ -119,6 +138,7 @@ afterEach(() => {
     });
   }
 
+  db.prepare('DELETE FROM document_shares').run();
   db.prepare('DELETE FROM documents').run();
 });
 
@@ -251,4 +271,87 @@ describe('G3-86 - M6 Document Tests (FR-M6-01..05)', () => {
     expect(response.status).toBe(404);
   });
 
+});
+
+describe('G3-97 - Per-document sharing', () => {
+  const list = token => request(app).get(`/api/documents/${childId}`)
+    .set('Authorization', `Bearer ${token}`);
+  const download = (token, id) => request(app).get(`/api/documents/${childId}/${id}/download`)
+    .set('Authorization', `Bearer ${token}`);
+  const settings = (token, id, targetChild = childId) => request(app)
+    .get(`/api/documents/${targetChild}/${id}/sharing`)
+    .set('Authorization', `Bearer ${token}`);
+  const share = (token, id, specialistIds, targetChild = childId) => request(app)
+    .put(`/api/documents/${targetChild}/${id}/sharing`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ specialistIds });
+
+  test('Parent grants and revokes access to each document independently', async () => {
+    const first = await uploadFile(parentToken, childId, pngFile, 'report.png', 'image/png');
+    const second = await uploadFile(parentToken, childId, pdfFile, 'notes.pdf', 'application/pdf');
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    const id = first.body.id;
+    expect((await list(teacherToken)).body).toEqual([]);
+    expect((await download(teacherToken, id)).status).toBe(403);
+    expect((await settings(parentToken, id)).body.specialists).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: teacherId, shared: false }),
+      expect.objectContaining({ id: psychologistId, shared: false })
+    ]));
+    expect((await share(parentToken, id, [teacherId])).status).toBe(200);
+    expect((await list(teacherToken)).body.map(d => d.id)).toEqual([id]);
+    const response = await download(teacherToken, id).buffer(true).parse(binaryParser);
+    expect(response.status).toBe(200);
+    expect(response.body.equals(pngFile)).toBe(true);
+    expect((await download(teacherToken, second.body.id)).status).toBe(403);
+    expect((await list(psychologistToken)).body).toEqual([]);
+    expect((await download(psychologistToken, id)).status).toBe(403);
+    expect((await settings(parentToken, id)).body.specialists).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: teacherId, shared: true }),
+      expect.objectContaining({ id: psychologistId, shared: false })
+    ]));
+    expect((await share(parentToken, id, [])).status).toBe(200);
+    expect((await list(teacherToken)).body).toEqual([]);
+    expect((await download(teacherToken, id)).status).toBe(403);
+    expect((await list(parentToken)).body).toHaveLength(2);
+    expect((await download(parentToken, id)).status).toBe(200);
+  });
+
+  test('Only a linked parent can manage sharing and invalid changes preserve access', async () => {
+    const upload = await uploadFile(parentToken, childId, pngFile, 'report.png', 'image/png');
+    expect(upload.status).toBe(201);
+    const id = upload.body.id;
+    expect((await share(parentToken, id, [teacherId])).status).toBe(200);
+    for (const token of [teacherToken, childToken, unlinkedSpecialistToken, otherParentToken]) {
+      expect((await settings(token, id)).status).toBe(403);
+      expect((await share(token, id, [])).status).toBe(403);
+    }
+    expect((await share(parentToken, id, [unlinkedSpecialistId])).status).toBe(400);
+    expect((await share(parentToken, id, [teacherId, teacherId])).status).toBe(400);
+    expect((await share(parentToken, id, 'invalid')).status).toBe(400);
+    expect((await settings(parentToken, id, otherChildId)).status).toBe(404);
+    expect((await share(parentToken, id, [], otherChildId)).status).toBe(404);
+    expect((await download(teacherToken, id)).status).toBe(200);
+  });
+
+  test('Specialist sees own upload; unlinking revokes sharing even after relinking', async () => {
+    const upload = await uploadFile(teacherToken, childId, pdfFile, 'observation.pdf', 'application/pdf');
+    expect(upload.status).toBe(201);
+    const id = upload.body.id;
+    expect((await list(teacherToken)).body.map(d => d.id)).toEqual([id]);
+    expect((await download(psychologistToken, id)).status).toBe(403);
+    expect((await list(parentToken)).body.map(d => d.id)).toEqual([id]);
+    expect((await share(parentToken, id, [teacherId, psychologistId])).status).toBe(200);
+    expect((await download(psychologistToken, id)).status).toBe(200);
+    const unlink = await request(app).delete(`/api/specialists/${teacherId}?childId=${childId}`)
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(unlink.status).toBe(200);
+    expect((await list(teacherToken)).status).toBe(403);
+    const relink = await request(app).post('/api/specialists')
+      .set('Authorization', `Bearer ${parentToken}`)
+      .send({ childId, email: 'm6-teacher@test.local', type: 'teacher' });
+    expect(relink.status).toBe(200);
+    expect((await download(teacherToken, id)).status).toBe(403);
+    expect((await download(psychologistToken, id)).status).toBe(200);
+  });
 });

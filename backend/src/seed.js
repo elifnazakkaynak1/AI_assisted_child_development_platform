@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs');
 db.exec('DROP TABLE IF EXISTS observation_history');
 db.exec('DROP TABLE IF EXISTS ai_feedback');
 db.exec('DROP TABLE IF EXISTS observations');
+db.exec('DROP TABLE IF EXISTS document_shares');
 db.exec('DROP TABLE IF EXISTS documents');
 db.exec('DROP TABLE IF EXISTS tasks');
 db.exec('DROP TABLE IF EXISTS events');
@@ -85,6 +86,12 @@ db.exec(`
 
     FOREIGN KEY (child_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (uploaded_by) REFERENCES users(id)
+  );
+
+  CREATE TABLE document_shares (
+    document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    specialist_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (document_id, specialist_id)
   );
 
   CREATE TABLE observations (
