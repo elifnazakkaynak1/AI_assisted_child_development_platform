@@ -1,30 +1,27 @@
 // @ts-check
 import { defineConfig, devices } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-/**
- * Read environment variables from file.
- * https://github.com/motdotla/dotenv
- */
-// import dotenv from 'dotenv';
-// import path from 'path';
-// dotenv.config({ path: path.resolve(__dirname, '.env') });
+const testDbPath = join(tmpdir(), `g3-e2e-${randomUUID()}.db`);
 
-/**
- * @see https://playwright.dev/docs/test-configuration
- */
 export default defineConfig({
   testDir: './tests',
+
   use: {
     baseURL: 'http://localhost:5173',
     headless: true,
   },
+
   webServer: [
     {
       command: 'npm run seed && npm start',
       cwd: './backend',
-      port: 3000, 
-      reuseExistingServer: !process.env.CI,
+      port: 3000,
+      reuseExistingServer: false,
       env: {
+        DB_PATH: testDbPath,
         JWT_SECRET: 'jwt_key',
         AI_MODE: 'mock',
         NODE_ENV: 'test',
@@ -33,15 +30,15 @@ export default defineConfig({
     {
       command: 'npm run dev',
       cwd: './frontend',
-      port: 5173, 
-      reuseExistingServer: !process.env.CI,
+      port: 5173,
+      reuseExistingServer: false,
     },
   ],
+
   projects: [
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
-  ]
+  ],
 });
-
