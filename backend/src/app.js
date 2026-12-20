@@ -6,7 +6,7 @@ const express = require('express'); //express modülünü import ediyoruz.
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const cors = require('cors');
-const {generateSummary} = require('./ai'); //ai.js modülünü import ediyoruz.
+const { generateSummary, generateTaskSuggestions } = require('./ai'); //ai.js modülünü import ediyoruz.
 const db = require('./db'); //db.js modülünü import ediyoruz.
 const { authenticateToken, authorizeRoles } = require('./middleware/auth');
 const { requireChildAccess } = require('./middleware/childAccess'); // Çocuğa erişim yetkisini kontrol eden M2 middleware'i
@@ -1358,7 +1358,81 @@ app.get(
   }
 );
 
+// ===== BONUS: AI görev önerileri =====
+// Seçilen aralıktaki görev ve gözlemlere bakıp en fazla 3 görev ÖNERİSİ döner.
+// Öneriyi görev olarak atamak için mevcut POST /api/children/:childId/tasks kullanılır (insan karar verir).
+app.post('/api/children/:childId/ai-task-suggestions',
+  authenticateToken,
+  authorizeRoles('parent', 'specialist'),
+  requireChildAccess,
+  async (req, res) => {
+    const childId = Number(req.params.childId);
 
+    // Tarih verilmezse bu hafta kullanılır (özet endpoint'iyle aynı yardımcı)
+    let { from, to } = req.query;
+    if (from === undefined && to === undefined) {
+      ({ from, to } = getCurrentWeekRange());
+    }
+
+    if (!isValidDate(from) || !isValidDate(to) || from > to) {
+      return res.status(400).json({ error: 'from and to must be valid YYYY-MM-DD dates and from must not be after to.' });
+    }
+
+    // Kayıtlar istemciden değil, sadece yetkili çocuğun id'sine göre veritabanından alınır
+    const tasks = db.prepare(
+      `SELECT task_id, title, description, area, due_date, status
+       FROM tasks
+       WHERE child_id = ? AND due_date BETWEEN ? AND ?
+       ORDER BY due_date`
+    ).all(childId, from, to);
+
+    const observations = db.prepare(
+      `SELECT id, observation_date, content, is_edited
+       FROM observations
+       WHERE child_id = ? AND observation_date BETWEEN ? AND ?
+       ORDER BY observation_date, id`
+    ).all(childId, from, to);
+
+    // Yapay zekâya sadece gerekli alanlar gider (e-posta, kullanıcı id'leri gitmez)
+    const records = [
+      ...tasks.map((task) => ({
+        id: `task-${task.task_id}`,
+        type: 'task',
+        title: task.title,
+        description: task.description,
+        area: task.area,
+        dueDate: task.due_date,
+        status: task.status,
+      })),
+      ...observations.map((observation) => ({
+        id: `observation-${observation.id}`,
+        type: 'observation',
+        date: observation.observation_date,
+        content: observation.content,
+        edited: observation.is_edited === 1,
+      })),
+    ];
+
+    // Kayıt yoksa yapay zekâya gitme
+    if (records.length === 0) {
+      return res.status(200).json({
+        generated: false,
+        message: 'No records to base suggestions on for this period.',
+        from,
+        to,
+        suggestions: [],
+      });
+    }
+
+    try {
+      const result = await generateTaskSuggestions({ role: req.user.role, records });
+      return res.status(200).json({ generated: true, ...result, from, to });
+    } catch (error) {
+      console.error('AI task suggestions failed:', error.message);
+      return res.status(502).json({ error: 'AI task suggestions could not be generated.' });
+    }
+  }
+);
 
 
 module.exports = app; // app nesnesini dışarıya açıyoruz, daha sonra server.js kullanacak.
